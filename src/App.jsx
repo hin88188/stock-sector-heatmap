@@ -2445,17 +2445,99 @@ const getFGStatus = (val) => {
     return FG_RANGES.find(r => num >= r.min && num <= r.max) || FG_RANGES[2];
 };
 
-const fetchFearGreedData = async () => {
-    const url = API.feargreed("/_next/data/UTI167DfsxwvK8Klmh1X2/fear-and-greed-index.json");
+const FEAR_GREED_DIRECT_URL = 'https://raw.githubusercontent.com/whit3rabbit/fear-greed-data/refs/heads/main/datasets/cnn_fear_greed.csv';
 
+const parseFearGreedCSV = (csvText) => {
+    if (!csvText || typeof csvText !== 'string') return null;
+
+    const lines = csvText.trim().split(/\r?\n/);
+    if (lines.length < 2) return null;
+
+    const header = lines[0].toLowerCase();
+    if (!header.includes('date') || !header.includes('fear greed')) {
+        return null;
+    }
+
+    const dateMap = new Map();
+    for (let i = 1; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        const parts = line.split(',');
+        if (parts.length < 2) continue;
+
+        const date = parts[0].trim();
+        const score = parseFloat(parts[1]);
+        const rating = (parts[2] || '').trim();
+        if (!date || isNaN(score)) continue;
+
+        // 若有重複日期，保留後出現者（符合盤後最新重跑）
+        dateMap.set(date, {
+            date,
+            now: score,
+            rating: rating || 'neutral',
+        });
+    }
+
+    if (dateMap.size === 0) return null;
+
+    // 依日期嚴格由舊至新遞增排序（Lightweight Charts 嚴格要求時間遞增）
+    const items = Array.from(dateMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+    if (items.length === 0) return null;
+
+    const latestIndex = items.length - 1;
+    const latest = items[latestIndex];
+    const prevItem = latestIndex > 0 ? items[latestIndex - 1] : latest;
+    latest.previous_close = prevItem.now;
+
+    // 以日曆天計算歷史回溯點（向前搜尋最接近且不大於目標日的交易日）
+    const latestDateMs = new Date(latest.date + 'T00:00:00Z').getTime();
+    const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+    const findLookback = (daysAgo) => {
+        const targetMs = latestDateMs - daysAgo * MS_PER_DAY;
+        for (let i = latestIndex - 1; i >= 0; i--) {
+            const itemMs = new Date(items[i].date + 'T00:00:00Z').getTime();
+            if (itemMs <= targetMs) {
+                return items[i].now;
+            }
+        }
+        return items[0].now;
+    };
+
+    latest.one_week_ago = findLookback(7);
+    latest.one_month_ago = findLookback(30);
+
+    return items;
+};
+
+const fetchFearGreedData = async () => {
+    const proxyUrl = API.feargreed("/datasets/cnn_fear_greed.csv");
+    const fallbackUrl = FEAR_GREED_DIRECT_URL;
+
+    const tryFetchAndParse = async (url, timeoutMs = 5000) => {
+        const res = await fetch(url, {
+            signal: AbortSignal.timeout(timeoutMs),
+            cache: 'no-store'
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        const data = parseFearGreedCSV(text);
+        if (!data || data.length === 0) throw new Error('Empty parsed data');
+        return data;
+    };
+
+    // 1. 優先嘗試反向代理端點（逾時 4 秒）
     try {
-        const res = await fetch(url, { cache: 'no-store' });
-        if (!res.ok) throw new Error("Failed to fetch FG Index");
-        const json = await res.json();
-        const list = json?.pageProps?.data?.fgiData?.fgi;
-        return Array.isArray(list) ? list : null;
+        return await tryFetchAndParse(proxyUrl, 4000);
     } catch (e) {
-        console.error("FG Index Fetch Error:", e);
+        console.warn('[FearGreed] Proxy fetch failed, falling back to direct URL...', e.message);
+    }
+
+    // 2. 代理超時或失敗時，Fallback 直連 GitHub Raw（逾時 6 秒）
+    try {
+        return await tryFetchAndParse(fallbackUrl, 6000);
+    } catch (e) {
+        console.error('[FearGreed] Direct fallback fetch error:', e);
         return null;
     }
 };

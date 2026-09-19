@@ -1,6 +1,6 @@
 # Stock Sector Heatmap (板塊強弱勢排行)
 
-![Version](https://img.shields.io/badge/version-1.6.9-blue.svg)
+![Version](https://img.shields.io/badge/version-1.7.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 一個基於 Web 的即時股市板塊熱力圖工具，專為分析美股 (US) 與港股 (HK) 的板塊強弱勢而設計。透過視覺化的方式，快速掌握市場資金流向與板塊輪動。
@@ -77,13 +77,13 @@
 
 ```
 瀏覽器 → NPM (nginx) → /api/lbkrs/*  → m-gl.lbkrs.com（市場 API）
-                      → /api/feargreed/* → feargreedmeter.com（恐貪指數）
+                      → /api/feargreed/* → raw.githubusercontent.com（恐貪指數，whit3rabbit/fear-greed-data）
                       → /*             → 靜態 HTML 檔案
 ```
 
 - **開發環境**：Vite `server.proxy` 內建代理（見 `vite.config.js`）
 - **正式環境**：nginx-proxy-manager Custom Locations 反向代理
-- **前端程式碼**：統一使用相對路徑 (`/api/lbkrs/...`)，無環境判斷
+- **前端程式碼**：統一使用相對路徑 (`/api/lbkrs/...`, `/api/feargreed/...`)，無環境判斷，且具備直連 Fallback 容錯
 
 ### 部署步驟
 
@@ -110,11 +110,11 @@ location /api/lbkrs {
     proxy_http_version 1.1;
 }
 
-# Fear & Greed Index API
+# Fear & Greed Index API (whit3rabbit/fear-greed-data)
 location /api/feargreed {
-    rewrite ^/api/feargreed(.*)$ $1 break;
-    proxy_pass https://feargreedmeter.com;
-    proxy_set_header Host feargreedmeter.com;
+    rewrite ^/api/feargreed(.*)$ /whit3rabbit/fear-greed-data/refs/heads/main$1 break;
+    proxy_pass https://raw.githubusercontent.com;
+    proxy_set_header Host raw.githubusercontent.com;
     proxy_ssl_server_name on;
     proxy_http_version 1.1;
 }
@@ -180,9 +180,9 @@ stock-sector-heatmap/
 
 ## 📝 版本紀錄
 
-**最新版本: v1.6.9** (2026-06-10)
-- 🏗️ 移除第三方 CORS Proxy 依賴，改用 nginx 反向代理 + Vite proxy 架構
-- 🐛 修復語言切換（繁/簡/Eng）因 `Accept-Language` header 被 API 覆蓋而失效的問題
+**最新版本: v1.7.0** (2026-09-19)
+- 🐛 修復 Fear & Greed 指數 404 故障，遷移至 GitHub Actions CSV 數據源並新增直連 Fallback 容錯
+- 📈 前端實作自動去重與日曆天歷史回溯計算（昨天、上週、上月）
 
 👉 [查看完整更新日誌](CHANGELOG.md)
 

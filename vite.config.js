@@ -20,7 +20,7 @@ export default defineConfig({
         headers: { 'Accept-Language': '' },
       },
       '/api/feargreed': {
-        target: 'https://feargreedmeter.com',
+        target: 'https://raw.githubusercontent.com/whit3rabbit/fear-greed-data/refs/heads/main',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/feargreed/, ''),
       },

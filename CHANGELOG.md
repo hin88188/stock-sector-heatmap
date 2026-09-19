@@ -2,6 +2,16 @@
 
 本文件記錄所有版本的更新內容。格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.0.0/)。
 
+## [v1.7.0] - 2026-09-19
+
+### 修復
+- 🐛 **修復 Fear & Greed 指數端點 404 故障**：
+  - 根因：原本使用的 `feargreedmeter.com` Next.js 靜態資料端點因上游重新 Build 導致 `buildId` hash 變更而回傳 404。
+  - 修正：資料來源遷移至 `whit3rabbit/fear-greed-data`（`datasets/cnn_fear_greed.csv`），由 GitHub Actions 每個美股交易日盤後自動抓取 CNN 官方資料更新。
+  - 韌性：前端加入代理優先與直連 Fallback 容錯機制，即使正式環境尚未更新 Nginx 設定也能由用戶端直連 `raw.githubusercontent.com` 正常運作。
+  - 去重與相容：前端自動去除盤後重複日期記錄並排序，並由時間序列動態回溯計算「昨日、上週、上月」比較值。
+  - 文件：新增 `docs/adr/0001-fear-greed-datasource-migration.md` 與根目錄 `CONTEXT.md`。
+
 ## [v1.6.9] - 2026-06-10
 
 ### 變更

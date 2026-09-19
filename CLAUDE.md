@@ -41,7 +41,7 @@ npm run preview   # 本地預覽正式建置結果
 - **市場資料**：lbkrs.com API 以陣列回傳每檔股票資料，陣列索引 → 欄位對應定義在 `IND_IDX` 常數
 - **時間範圍**：`TIME_RANGES` 將 UI 標籤（1D、5D 等）映射到 API 索引
 - **圖表**：使用 Lightweight Charts 顯示股票詳情（1D 分時、5D 多日分時、長週期 K 線）
-- **恐懼與貪婪指數**：從 feargreedmeter.com Next.js data endpoint 取得
+- **恐懼與貪婪指數**：從 whit3rabbit/fear-greed-data (datasets/cnn_fear_greed.csv) 取得並具備直連 Fallback
 
 ## 樣式系統
 
