@@ -1,12 +1,15 @@
 {
   "name": "stock-sector-heatmap",
   "private": true,
-  "version": "1.7.0",
+  "version": "1.8.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "preview:worker": "npm run build && npx wrangler dev",
+    "test": "node --test worker/index.test.js",
+    "check": "npm test && npm run build"
   },
   "dependencies": {
     "lightweight-charts": "^4.2.3",
@@ -20,7 +23,6 @@
     "@vitejs/plugin-react": "^5.1.4",
     "agentation": "^2.3.3",
     "tailwindcss": "^4.2.1",
-    "vite": "^7.3.1",
-    "vite-plugin-singlefile": "^2.3.0"
+    "vite": "^7.3.1"
   }
 }

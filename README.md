@@ -1,6 +1,6 @@
 # Stock Sector Heatmap (板塊強弱勢排行)
 
-![Version](https://img.shields.io/badge/version-1.7.0-blue.svg)
+![Version](https://img.shields.io/badge/version-1.8.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 一個基於 Web 的即時股市板塊熱力圖工具，專為分析美股 (US) 與港股 (HK) 的板塊強弱勢而設計。透過視覺化的方式，快速掌握市場資金流向與板塊輪動。
@@ -32,12 +32,6 @@
 
 ## 🚀 快速開始
 
-### 直接執行（推薦給一般使用者）
-1. 下載本專案或直接下載 `sector_heatmap.html` 檔案。
-2. 使用瀏覽器 (Chrome, Edge, Safari, Firefox) 直接開啟 `sector_heatmap.html` 即可使用。
-
-> **注意**：直接開啟本地 HTML 檔案時，因無 nginx 反向代理，API 資料將無法載入。建議透過 Web 伺服器存取。
-
 ### 開發環境（推薦給開發者）
 
 #### 前置需求
@@ -63,94 +57,46 @@
    ```
    瀏覽器會自動開啟 `http://localhost:5173`。Vite 內建 proxy 會自動轉發 API 請求，無需額外設定。
 
-4. 建置正式版本：
+4. 測試與建置：
    ```bash
-   npm run build    # 建置至 dist/ 目錄
-   npm run preview  # 預覽正式版本
+   npm test            # 執行 Cloudflare Worker 代理單元測試
+   npm run build       # 建置標準靜態資源至 dist/ 目錄
+   npm run preview     # 預覽 Vite 建置產物
+   npm run preview:worker  # 建置並以 Wrangler 在本機模擬 Cloudflare Worker 環境
    ```
 
-## 🚢 部署
+## 🚢 部署（Cloudflare Workers + Static Assets）
 
-本專案使用 nginx-proxy-manager (NPM) 作為反向代理，需要同時設定靜態檔案服務和 API 代理。
+本專案使用 **Cloudflare Workers + Static Assets** 託管靜態檔案與 API 反向代理，不再需要本機伺服器或 Nginx Proxy Manager。
 
 ### 架構說明
 
 ```
-瀏覽器 → NPM (nginx) → /api/lbkrs/*  → m-gl.lbkrs.com（市場 API）
-                      → /api/feargreed/* → raw.githubusercontent.com（恐貪指數，whit3rabbit/fear-greed-data）
-                      → /*             → 靜態 HTML 檔案
+瀏覽器 → Cloudflare Worker → /api/lbkrs/*      → m-gl.lbkrs.com（市場 API，即時不快取）
+                          → /api/feargreed/*  → raw.githubusercontent.com（恐貪指數，邊緣快取 1 小時）
+                          → /*                → Static Assets（dist/ 靜態資源）
 ```
 
 - **開發環境**：Vite `server.proxy` 內建代理（見 `vite.config.js`）
-- **正式環境**：nginx-proxy-manager Custom Locations 反向代理
-- **前端程式碼**：統一使用相對路徑 (`/api/lbkrs/...`, `/api/feargreed/...`)，無環境判斷，且具備直連 Fallback 容錯
+- **正式環境**：`worker/index.js` + `wrangler.jsonc` 處理反向代理與靜態資源路由
+- **安全防護**：Worker 僅放行 `GET` 請求、同源來源（`Sec-Fetch-Site` / `Origin` / `Referer`）與白名單內的 6 個 API 路徑，並主動清除 `Accept-Language`、`Cookie` 等標頭以防語系覆蓋與開放代理濫用
+- **前端程式碼**：統一使用相對路徑 (`/api/lbkrs/...`, `/api/feargreed/...`)，無環境判斷，且恐貪指數具備直連 Fallback 容錯
 
-### 部署步驟
+### 自動部署與綁定自訂網域
 
-#### 1. 設定部署路徑
-
-```bash
-cp .env.deploy.example .env.deploy
-# 編輯 .env.deploy 設定 DEPLOY_DIR 為 NPM 的靜態檔目錄
-# 範例：DEPLOY_DIR="/path/to/nginx-proxy-manager/data/nginx/my_host"
-```
-
-#### 2. 設定 NPM Custom Locations
-
-在 NPM 管理介面中，進入 Proxy Host 設定 → Custom Locations，加入以下兩個 location block（完整設定參考 `nginx/custom-locations.conf`）：
-
-```nginx
-# lbkrs.com 市場 API
-location /api/lbkrs {
-    rewrite ^/api/lbkrs(.*)$ $1 break;
-    proxy_pass https://m-gl.lbkrs.com;
-    proxy_set_header Host m-gl.lbkrs.com;
-    proxy_set_header Accept-Language "";
-    proxy_ssl_server_name on;
-    proxy_http_version 1.1;
-}
-
-# Fear & Greed Index API (whit3rabbit/fear-greed-data)
-location /api/feargreed {
-    rewrite ^/api/feargreed(.*)$ /whit3rabbit/fear-greed-data/refs/heads/main$1 break;
-    proxy_pass https://raw.githubusercontent.com;
-    proxy_set_header Host raw.githubusercontent.com;
-    proxy_ssl_server_name on;
-    proxy_http_version 1.1;
-}
-```
-
-#### 3. 設定靜態檔案服務
-
-在 NPM 同一個 Proxy Host 的 Custom Locations 中，確保有 `location /` 設定：
-
-```nginx
-location / {
-    root /data/nginx/my_host;
-    index index.html;
-}
-```
-
-#### 4. 執行部署
-
-```bash
-./deploy.sh
-```
-
-腳本會自動：
-- 執行 `npm run build` 建置單一 HTML
-- 複製到 NPM 靜態檔目錄
-- 同步更新 repo 根目錄的 `sector_heatmap.html`
-
-> **注意**：`.env.deploy` 包含敏感路徑，已加入 `.gitignore`，不會上傳到 GitHub。
+1. **連結 GitHub Repository**：在 Cloudflare Dashboard → **Workers & Pages** → **Create** → **Import a repository**，選擇此 repo。
+2. **設定建置指令**：
+   - Build command：`npm run build`
+   - Deploy command：`npx wrangler deploy`
+3. **驗證預覽網址**：推送至 `main` 後，先開啟 `*.workers.dev` 預覽網址確認美股/港股報價、K 線、52 週進度與恐貪指數正常運作。
+4. **綁定自訂網域**：確認無誤後，在 Worker 的 **Settings → Domains & Routes → Add → Custom Domain** 綁定網域（例如 `topstock.kkh.qzz.io`），即可透過 `git push` 自動更新網站。
 
 ## 🛠️ 技術架構
 
 - **框架**：React 18 + Vite 7
 - **樣式**：Tailwind CSS 4
 - **圖表**：TradingView Lightweight Charts 4.2
-- **建置**：vite-plugin-singlefile（輸出單一 HTML）
-- **代理**：Vite server.proxy (dev) / nginx reverse proxy (prod)
+- **託管與代理**：Vite server.proxy (dev) / Cloudflare Workers + Static Assets (prod)
 - **開發工具**：Agentation (僅開發環境)
 
 ## 📂 檔案結構
@@ -160,17 +106,16 @@ stock-sector-heatmap/
 ├── index.html              # Vite 入口 HTML
 ├── package.json            # 專案配置與依賴
 ├── vite.config.js          # Vite 配置（含 server.proxy）
-├── deploy.sh               # 部署腳本
-├── .env.deploy.example     # 部署配置範本
-├── nginx/
-│   └── custom-locations.conf  # NPM Custom Locations 設定參考
+├── wrangler.jsonc          # Cloudflare Workers + Static Assets 配置
+├── worker/
+│   ├── index.js            # Cloudflare Worker API 代理與安全防護
+│   └── index.test.js       # Worker 單元測試（node:test）
 ├── src/
 │   ├── main.jsx            # React 進入點
 │   ├── App.jsx             # 主要應用元件
 │   └── index.css           # 全域樣式
-├── sector_heatmap.html     # 建置產物（單一 HTML）
 ├── assets/                 # 靜態資源圖檔
-├── docs/                   # 專案文件
+├── docs/                   # 專案文件與 ADR
 ├── tools/                  # 輔助工具腳本
 ├── screenshots/            # 截圖
 ├── CHANGELOG.md            # 更新日誌
@@ -180,9 +125,9 @@ stock-sector-heatmap/
 
 ## 📝 版本紀錄
 
-**最新版本: v1.7.0** (2026-09-19)
-- 🐛 修復 Fear & Greed 指數 404 故障，遷移至 GitHub Actions CSV 數據源並新增直連 Fallback 容錯
-- 📈 前端實作自動去重與日曆天歷史回溯計算（昨天、上週、上月）
+**最新版本: v1.8.0** (2026-12-13)
+- ☁️ 託管與 API 反向代理遷移至 Cloudflare Workers + Static Assets，脫離本機 NPM 與單檔打包流程
+- 🛡️ 新增 Worker 代理防護（僅放行 `GET`、同源驗證、6 路徑白名單、移除敏感標頭）與 `node:test` 單元測試
 
 👉 [查看完整更新日誌](CHANGELOG.md)
 

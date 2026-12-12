@@ -1,6 +1,6 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-02-26
+**Generated:** 2026-12-13
 **Commit:** N/A (uncommitted changes might exist)
 
 ## OVERVIEW
@@ -16,6 +16,10 @@ Stock Sector Heatmap is a React-based single-page application (SPA) that visuali
 │   ├── App.jsx     # Main application component (contains most of the logic)
 │   ├── index.css   # Global Tailwind CSS styles
 │   └── main.jsx    # Application entry point
+├── worker/         # Cloudflare Worker API reverse proxy & tests
+│   ├── index.js    # Edge proxy handler (lbkrs, feargreed, static assets)
+│   └── index.test.js # Worker unit tests (node:test)
+├── wrangler.jsonc  # Cloudflare Workers + Static Assets configuration
 ├── tools/          # Utility scripts or tools
 └── dist/           # Production build output
 ```
@@ -24,6 +28,8 @@ Stock Sector Heatmap is a React-based single-page application (SPA) that visuali
 | Task | Location | Notes |
 |------|----------|-------|
 | Main Logic | `src/App.jsx` | Contains state management, data fetching, sector categorization, and treemap rendering logic. |
+| Edge Proxy | `worker/index.js` | Cloudflare Worker reverse proxy with allowlist, same-origin checks, and header sanitization. |
+| Worker Config | `wrangler.jsonc` | Cloudflare Workers + Static Assets deployment configuration. |
 | Styling | `src/index.css` | Global styles, Tailwind directives, and custom CSS variables. |
 | Build Config | `vite.config.js` | Vite configuration, including plugins and build options. |
 | Entry Point | `src/main.jsx` | React root rendering and development tool (`agentation`) setup. |
@@ -59,16 +65,22 @@ npm install
 # Start development server (Vite proxy handles API forwarding)
 npm run dev
 
-# Build for production (single HTML file)
+# Build for production (standard chunked assets in dist/)
 npm run build
+
+# Run Worker proxy unit tests
+npm test
 
 # Preview production build locally
 npm run preview
+
+# Build and preview with local Cloudflare Worker runtime
+npm run preview:worker
 ```
 
 ## NOTES
 - The application relies heavily on a single large file (`App.jsx`) which contains > 200,000 bytes. This might be a target for future refactoring into smaller, more manageable components.
 - The `agentation` tool is conditionally loaded in development mode only.
-- **API Proxy Architecture (v1.6.9+)**: Dev uses Vite `server.proxy`, prod uses nginx reverse proxy (NPM Custom Locations). Frontend uses relative paths (`/api/lbkrs/...`, `/api/feargreed/...`) — no CORS proxy needed. `/api/feargreed` proxies to `raw.githubusercontent.com` (`whit3rabbit/fear-greed-data`) with client-side direct fallback.
-- **Important**: The nginx/Vite proxy MUST clear `Accept-Language` header for `/api/lbkrs/`, otherwise lbkrs.com API overrides the `locale` query parameter.
-- See `nginx/custom-locations.conf` for NPM configuration reference.
+- **API Proxy Architecture**: Dev uses Vite `server.proxy`, prod uses Cloudflare Workers + Static Assets (`worker/index.js`, `wrangler.jsonc`). Frontend uses relative paths (`/api/lbkrs/...`, `/api/feargreed/...`) — no CORS proxy needed. `/api/feargreed` proxies to `raw.githubusercontent.com` (`whit3rabbit/fear-greed-data`) with 1h edge caching and client-side direct fallback.
+- **Important**: Both Vite `server.proxy` and `worker/index.js` MUST omit `Accept-Language` for `/api/lbkrs/`, otherwise lbkrs.com API overrides the `locale` query parameter.
+- See `docs/adr/0002-cloudflare-workers-hosting.md` for hosting and proxy security architecture decisions.

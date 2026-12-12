@@ -2,6 +2,25 @@
 
 本文件記錄所有版本的更新內容。格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.0.0/)。
 
+## [v1.8.0] - 2026-12-13
+
+### 變更
+- ☁️ **託管與 API 反向代理遷移至 Cloudflare Workers + Static Assets**：
+  - 正式環境從本機 Nginx Proxy Manager (NPM) 遷移至 Cloudflare Workers + Static Assets（`wrangler.jsonc`、`worker/index.js`），切斷本機 IP 暴露並實現 GitHub push 自動建置與部署。
+  - 改用標準 Vite 切分帶 hash 靜態資源建置（移除 `vite-plugin-singlefile` 與 `base: './'`），提升瀏覽器快取與載入效率。
+
+### 新增
+- 🛡️ **Cloudflare Worker 邊緣代理與安全防護**（`worker/index.js`）：
+  - 僅放行 `GET` 請求（其餘方法回傳 `405` + `Allow: GET`）。
+  - 驗證同源請求標頭（`Sec-Fetch-Site`、`Origin`、`Referer`），阻擋跨站盜連與無標頭爬蟲（回傳 `403`）。
+  - 限制僅轉發 6 條精確白名單 API 路徑，移除 `Accept-Language`、`Cookie`、`Authorization` 等敏感標頭，並於所有 Worker 回應加上 `X-Content-Type-Options: nosniff`。
+  - `/api/lbkrs/*` 維持即時不快取（`Cache-Control: no-store`）；`/api/feargreed/*` 去除 query string 並對 `2xx` 回應啟用 1 小時邊緣快取（`cacheTtlByStatus` 對錯誤回應不快取）。
+- 🧪 **Worker 單元測試與本機模擬**：新增 `worker/index.test.js`（`npm test`）與 `npm run preview:worker` 指令。
+- 📝 **架構文件**：新增 `docs/adr/0002-cloudflare-workers-hosting.md`，並同步更新 `README.md`、`AGENTS.md`、`CLAUDE.md`。
+
+### 移除
+- 🗑️ 移除舊本機單檔部署產物與設定：`sector_heatmap.html`、`deploy.sh`、`.env.deploy.example`、`nginx/custom-locations.conf`。
+
 ## [v1.7.0] - 2026-09-19
 
 ### 修復

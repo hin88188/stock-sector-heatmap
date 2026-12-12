@@ -56,7 +56,7 @@ const IND_IDX = {
     INDUSTRY: 17
 };
 
-// --- API 路徑設定：開發環境由 Vite proxy 處理，正式環境由 nginx 處理 ---
+// --- API 路徑設定：開發環境由 Vite proxy 處理，正式環境由 Cloudflare Worker 處理 ---
 const API = {
     lbkrs: (path) => `/api/lbkrs${path}`,
     feargreed: (path) => `/api/feargreed${path}`,

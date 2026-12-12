@@ -4,27 +4,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 專案概覽
 
-Stock Sector Heatmap（板塊強弱勢排行）— 單檔 React SPA，視覺化美股/港股板塊漲跌表現。整個應用集中在 `src/App.jsx`（約 4,300 行），使用 Vite + Tailwind CSS v4 建置。透過 `vite-plugin-singlefile` 將所有資源 inline 成單一 HTML 檔案。
+Stock Sector Heatmap（板塊強弱勢排行）— React SPA，視覺化美股/港股板塊漲跌表現。整個應用集中在 `src/App.jsx`（約 4,400 行），使用 Vite + Tailwind CSS v4 建置，並透過 Cloudflare Workers + Static Assets（`worker/index.js`、`wrangler.jsonc`）託管靜態資源與 API 反向代理。
 
 ## 開發指令
 
 ```bash
-npm run dev       # 啟動開發伺服器 http://localhost:5173（Vite proxy 自動轉發 API）
-npm run build     # 正式建置 → dist/（CSS/JS 全部 inline 的單一 HTML）
-npm run preview   # 本地預覽正式建置結果
+npm run dev             # 啟動開發伺服器 http://localhost:5173（Vite proxy 自動轉發 API）
+npm run build           # 正式建置 → dist/（標準切分帶 hash 的靜態資源）
+npm run preview         # 本地預覽正式建置結果
+npm run preview:worker  # 建置並以 Wrangler 在本地模擬 Cloudflare Worker
+npm test                # 執行 Worker 單元測試（node --test worker/index.test.js）
 ```
 
-專案無 lint、format、test 指令，無 ESLint/Prettier 設定。
+專案無 lint、format 設定；Worker 代理層測試位於 `worker/index.test.js`（使用 Node 內建 `node:test`）。
 
 ## 架構
 
 **單體元件設計。** 所有邏輯集中在 `src/App.jsx`，包含狀態管理、資料抓取、子元件定義。子元件（TurnoverList、StockDetailModal、StockChart、StockTable、SearchModal、SectorCard、FearGreedModal 等）皆為同檔案內的函式元件。
 
-**API 代理架構（v1.6.9+）：**
+**API 代理架構：**
 - 開發環境：Vite `server.proxy`（`vite.config.js`）將 `/api/lbkrs`、`/api/feargreed` 轉發至對應 API
-- 正式環境：nginx 反向代理（NPM Custom Locations）處理相同路徑
+- 正式環境：Cloudflare Worker（`worker/index.js`、`wrangler.jsonc`）處理 `/api/*` 反向代理，其餘靜態資源由 `ASSETS` binding 提供
+- 安全與快取：Worker 強制 `GET`、同源驗證（`Sec-Fetch-Site` / `Origin` / `Referer`）與 6 條精確路徑白名單；`/api/lbkrs` 不快取，`/api/feargreed` 邊緣快取 1 小時
 - 前端統一使用相對路徑，透過 `API` 路由物件管理，無環境判斷邏輯
-- **重要**：代理必須清除 `Accept-Language` header，否則 lbkrs.com API 會以此覆蓋 `locale` 參數
+- **重要**：代理不可轉發 `Accept-Language` header，否則 lbkrs.com API 會以此覆蓋 `locale` 參數
 
 **資料流：**
 1. `fetchData()` 透過 `/api/lbkrs/` 相對路徑呼叫 lbkrs.com 市場 API
@@ -52,7 +55,7 @@ npm run preview   # 本地預覽正式建置結果
 
 ## 建置與部署
 
-`vite-plugin-singlefile` 將所有資源 inline 成單一 HTML。`deploy.sh` 負責建置並複製到 NPM 的靜態檔目錄。部署前需在 NPM 設定 Custom Locations（參考 `nginx/custom-locations.conf`）。
+Vite 產出標準切分靜態檔案至 `dist/`，由 Cloudflare Workers + Static Assets（`wrangler.jsonc`）託管並透過 GitHub 整合於 `git push` 至 `main` 時自動建置與發布（架構決策詳見 `docs/adr/0002-cloudflare-workers-hosting.md`）。
 
 ## 重要常數
 
