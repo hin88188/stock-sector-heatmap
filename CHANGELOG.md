@@ -2,6 +2,20 @@
 
 本文件記錄所有版本的更新內容。格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.0.0/)。
 
+## [v1.8.1] - 2026-12-14
+
+### 變更
+- ⬆️ **核心技術棧大版本升級**：
+  - `react` / `react-dom` 升級至 `19.3.1`、`vite` 升級至 `8.4.3`（Rolldown 建置）、`@vitejs/plugin-react` 升級至 `6.3.1`、`agentation` 升級至 `3.1.2`、`tailwindcss` / `@tailwindcss/vite` 升級至 `4.3.5`。
+  - `lightweight-charts` 升級至 `5.4.0`，並將 `src/App.jsx`（`StockChart`、`FearGreedChart`）遷移至 v5 具名匯入、`chart.addSeries(BaselineSeries / LineSeries, ...)` 與 `createSeriesMarkers` 外掛 API。
+- 🔒 **鎖定 Wrangler 版本**：將 `wrangler`（`^4.173.1`）加入 `devDependencies`，`preview:worker` 改為直接執行本地 `wrangler dev`。
+
+### 修復
+- 🛡️ **修補 7 項開發依賴資安漏洞**：透過 `npm audit fix` 與工具鏈升級修補 `vite`、`postcss`、`source-map-js`、`nanoid`、`browserslist`、`baseline-browser-mapping`、`esbuild` 已知漏洞（`npm audit` 0 漏洞）。
+
+### 移除
+- 🧹 **清理未使用依賴與忽略目錄**：移除未使用的 `lucide-react` 與 `@playwright/test`，並於 `.gitignore` 新增忽略 `graphify-out/`。
+
 ## [v1.8.0] - 2026-12-13
 
 ### 變更

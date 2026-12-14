@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 專案概覽
 
-Stock Sector Heatmap（板塊強弱勢排行）— React SPA，視覺化美股/港股板塊漲跌表現。整個應用集中在 `src/App.jsx`（約 4,400 行），使用 Vite + Tailwind CSS v4 建置，並透過 Cloudflare Workers + Static Assets（`worker/index.js`、`wrangler.jsonc`）託管靜態資源與 API 反向代理。
+Stock Sector Heatmap（板塊強弱勢排行）— React SPA，視覺化美股/港股板塊漲跌表現。整個應用集中在 `src/App.jsx`（約 4,400 行），使用 React 19 + Vite 8 + Tailwind CSS v4 建置，並透過 Cloudflare Workers + Static Assets（`worker/index.js`、`wrangler.jsonc`）託管靜態資源與 API 反向代理。
 
 ## 開發指令
 
@@ -14,6 +14,7 @@ npm run build           # 正式建置 → dist/（標準切分帶 hash 的靜�
 npm run preview         # 本地預覽正式建置結果
 npm run preview:worker  # 建置並以 Wrangler 在本地模擬 Cloudflare Worker
 npm test                # 執行 Worker 單元測試（node --test worker/index.test.js）
+npm run check           # 執行測試與正式建置
 ```
 
 專案無 lint、format 設定；Worker 代理層測試位於 `worker/index.test.js`（使用 Node 內建 `node:test`）。
@@ -43,7 +44,7 @@ npm test                # 執行 Worker 單元測試（node --test worker/index.
 
 - **市場資料**：lbkrs.com API 以陣列回傳每檔股票資料，陣列索引 → 欄位對應定義在 `IND_IDX` 常數
 - **時間範圍**：`TIME_RANGES` 將 UI 標籤（1D、5D 等）映射到 API 索引
-- **圖表**：使用 Lightweight Charts 顯示股票詳情（1D 分時、5D 多日分時、長週期 K 線）
+- **圖表**：使用 Lightweight Charts v5（`addSeries` 搭配 `BaselineSeries`/`LineSeries` 與 `createSeriesMarkers`）顯示股票詳情（1D 分時、5D 多日分時、長週期 K 線）與恐懼與貪婪指數歷史走勢圖
 - **恐懼與貪婪指數**：從 whit3rabbit/fear-greed-data (datasets/cnn_fear_greed.csv) 取得並具備直連 Fallback
 
 ## 樣式系統

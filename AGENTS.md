@@ -1,6 +1,6 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-12-13
+**Generated:** 2026-12-14
 **Commit:** N/A (uncommitted changes might exist)
 
 ## OVERVIEW
@@ -47,7 +47,7 @@ Stock Sector Heatmap is a React-based single-page application (SPA) that visuali
 ## CONVENTIONS
 - **State Management**: Uses React hooks (`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`) heavily within `App.jsx`. No external state management library (like Redux or Zustand) is currently used.
 - **Styling**: Tailwind CSS is the primary styling method, supplemented by custom CSS in `index.css`.
-- **Charting**: Uses `lightweight-charts` for potential charting features, though the primary visualization is a custom treemap layout implemented with DOM elements.
+- **Charting**: Uses `lightweight-charts` v5 (`addSeries` with `BaselineSeries`/`LineSeries` and `createSeriesMarkers`) for stock detail charts and the Fear & Greed history chart, while the primary visualization is a custom treemap layout implemented with DOM elements.
 - **Data Fetching**: Uses standard `fetch` API directly within `useEffect` hooks in `App.jsx`.
 
 ## ANTI-PATTERNS (THIS PROJECT)
@@ -76,6 +76,9 @@ npm run preview
 
 # Build and preview with local Cloudflare Worker runtime
 npm run preview:worker
+
+# Run tests and production build together
+npm run check
 ```
 
 ## NOTES

@@ -1,6 +1,6 @@
 # Stock Sector Heatmap (板塊強弱勢排行)
 
-![Version](https://img.shields.io/badge/version-1.8.0-blue.svg)
+![Version](https://img.shields.io/badge/version-1.8.1-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 一個基於 Web 的即時股市板塊熱力圖工具，專為分析美股 (US) 與港股 (HK) 的板塊強弱勢而設計。透過視覺化的方式，快速掌握市場資金流向與板塊輪動。
@@ -35,7 +35,7 @@
 ### 開發環境（推薦給開發者）
 
 #### 前置需求
-- Node.js 18+ (建議使用 LTS 版本)
+- Node.js 20.19+ 或 22.12+ (建議使用 LTS 版本)
 - npm 或 yarn
 
 #### 安裝步驟
@@ -93,9 +93,9 @@
 
 ## 🛠️ 技術架構
 
-- **框架**：React 18 + Vite 7
+- **框架**：React 19 + Vite 8
 - **樣式**：Tailwind CSS 4
-- **圖表**：TradingView Lightweight Charts 4.2
+- **圖表**：TradingView Lightweight Charts 5
 - **託管與代理**：Vite server.proxy (dev) / Cloudflare Workers + Static Assets (prod)
 - **開發工具**：Agentation (僅開發環境)
 
@@ -125,9 +125,9 @@ stock-sector-heatmap/
 
 ## 📝 版本紀錄
 
-**最新版本: v1.8.0** (2026-12-13)
-- ☁️ 託管與 API 反向代理遷移至 Cloudflare Workers + Static Assets，脫離本機 NPM 與單檔打包流程
-- 🛡️ 新增 Worker 代理防護（僅放行 `GET`、同源驗證、6 路徑白名單、移除敏感標頭）與 `node:test` 單元測試
+**最新版本: v1.8.1** (2026-12-14)
+- ⬆️ 升級核心技術棧至 React 19、Vite 8 與 TradingView Lightweight Charts 5（完成 v5 圖表 API 遷移）
+- 🛡️ 修補 7 項開發依賴資安漏洞、鎖定 `wrangler` 版本並清理未使用套件
 
 👉 [查看完整更新日誌](CHANGELOG.md)
 

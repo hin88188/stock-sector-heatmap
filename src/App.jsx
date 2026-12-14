@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback, memo, forwardRef } from "react";
-import * as LightweightCharts from "lightweight-charts";
+import { createChart, BaselineSeries, LineSeries, createSeriesMarkers, CrosshairMode, LineStyle } from "lightweight-charts";
 
 // --- Constants & Config ---
 
@@ -1365,12 +1365,13 @@ const TurnoverList = ({ stocks, market, sectorAvgChanges, sectorData, globalMaxV
 
 // ========================================
 // StockChart - 股票走勢圖組件 (Baseline Series)
-// 使用 lightweight-charts 4.2 API
+// 使用 lightweight-charts 5 API
 // ========================================
 const StockChart = ({ data, baseline, loading, stockName }) => {
     const chartContainerRef = useRef(null);
     const chartRef = useRef(null);
     const seriesRef = useRef(null);
+    const seriesMarkersRef = useRef(null);
     const resizeObserverRef = useRef(null);
     const priceLineRef = useRef(null);
     const maxPriceLineRef = useRef(null);
@@ -1428,7 +1429,7 @@ const StockChart = ({ data, baseline, loading, stockName }) => {
         if (!chartContainerRef.current) return;
 
         // 創建圖表 (只執行一次)
-        const chart = LightweightCharts.createChart(chartContainerRef.current, {
+        const chart = createChart(chartContainerRef.current, {
             layout: {
                 background: { type: 'solid', color: 'transparent' },
                 textColor: '#9CA3AF',
@@ -1478,7 +1479,7 @@ const StockChart = ({ data, baseline, loading, stockName }) => {
                 },
             },
             crosshair: {
-                mode: LightweightCharts.CrosshairMode.Normal,
+                mode: CrosshairMode.Normal,
                 vertLine: {
                     visible: true,
                     labelVisible: false,
@@ -1492,8 +1493,8 @@ const StockChart = ({ data, baseline, loading, stockName }) => {
         });
         chartRef.current = chart;
 
-        // 創建 Baseline Series (4.2 語法: addBaselineSeries)
-        const series = chart.addBaselineSeries({
+        // 創建 Baseline Series (5.x 語法: addSeries(BaselineSeries, ...))
+        const series = chart.addSeries(BaselineSeries, {
             baseValue: { type: 'price', price: 0 },
             topLineColor: '#06A870',
             topFillColor1: 'rgba(6, 168, 112, 0.28)',
@@ -1507,6 +1508,7 @@ const StockChart = ({ data, baseline, loading, stockName }) => {
             crosshairMarkerVisible: false, // 隱藏預設的圓點，我們自己畫
         });
         seriesRef.current = series;
+        seriesMarkersRef.current = createSeriesMarkers(series, []);
 
         // ResizeObserver 處理容器大小變化
         resizeObserverRef.current = new ResizeObserver(entries => {
@@ -1565,6 +1567,7 @@ const StockChart = ({ data, baseline, loading, stockName }) => {
             chart.remove();
             chartRef.current = null;
             seriesRef.current = null;
+            seriesMarkersRef.current = null;
         };
     }, []); // Empty dependency array - init once
 
@@ -1620,7 +1623,7 @@ const StockChart = ({ data, baseline, loading, stockName }) => {
             }
             // Sort markers by time in ascending order as required by lightweight-charts
             markers.sort((a, b) => a.time - b.time);
-            seriesRef.current.setMarkers(markers);
+            seriesMarkersRef.current?.setMarkers(markers);
 
             // 1.5 Add Max/Min Lines
             if (maxPriceLineRef.current) {
@@ -1637,7 +1640,7 @@ const StockChart = ({ data, baseline, loading, stockName }) => {
                     price: maxVal,
                     color: '#06A870', // Green
                     lineWidth: 1,
-                    lineStyle: LightweightCharts.LineStyle.Dashed,
+                    lineStyle: LineStyle.Dashed,
                     axisLabelVisible: true,
                     title: '',
                 });
@@ -1648,7 +1651,7 @@ const StockChart = ({ data, baseline, loading, stockName }) => {
                     price: minVal,
                     color: '#F03A55', // Red
                     lineWidth: 1,
-                    lineStyle: LightweightCharts.LineStyle.Dashed,
+                    lineStyle: LineStyle.Dashed,
                     axisLabelVisible: true,
                     title: '',
                 });
@@ -1666,7 +1669,7 @@ const StockChart = ({ data, baseline, loading, stockName }) => {
                     price: lastData.value,
                     color: '#9CA3AF', // Gray-400
                     lineWidth: 1,
-                    lineStyle: LightweightCharts.LineStyle.Dashed,
+                    lineStyle: LineStyle.Dashed,
                     axisLabelVisible: true,
                     title: '',
                 });
@@ -1677,7 +1680,7 @@ const StockChart = ({ data, baseline, loading, stockName }) => {
         } else {
             // 清空數據
             seriesRef.current.setData([]);
-            seriesRef.current.setMarkers([]);
+            seriesMarkersRef.current?.setMarkers([]);
             if (priceLineRef.current) {
                 seriesRef.current.removePriceLine(priceLineRef.current);
                 priceLineRef.current = null;
@@ -2745,7 +2748,7 @@ const FearGreedChart = ({ data, timeRange }) => {
     useEffect(() => {
         if (!chartContainerRef.current) return;
 
-        const chart = LightweightCharts.createChart(chartContainerRef.current, {
+        const chart = createChart(chartContainerRef.current, {
             layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#9CA3AF', attributionLogo: false },
             grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(42, 46, 57, 0.1)' } },
             rightPriceScale: {
@@ -2821,6 +2824,8 @@ const FearGreedChart = ({ data, timeRange }) => {
         return () => {
             resizeObserver.disconnect();
             chart.remove();
+            chartRef.current = null;
+            seriesListRef.current = [];
         };
     }, []);
 
@@ -2841,7 +2846,7 @@ const FearGreedChart = ({ data, timeRange }) => {
 
         // Create a series for each segment
         segments.forEach((segment, idx) => {
-            const series = chartRef.current.addLineSeries({
+            const series = chartRef.current.addSeries(LineSeries, {
                 color: segment.color,
                 lineWidth: 2,
                 crosshairMarkerVisible: idx === segments.length - 1, // Only last segment shows crosshair
@@ -2901,7 +2906,7 @@ const FearGreedChart = ({ data, timeRange }) => {
                 const series = seriesListRef.current[seriesIndex];
                 if (series) {
                     markers.sort((a, b) => a.time.localeCompare(b.time));
-                    series.setMarkers(markers);
+                    createSeriesMarkers(series, markers);
                 }
             });
         }
