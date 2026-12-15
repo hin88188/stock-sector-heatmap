@@ -43,5 +43,6 @@ yarn-error.log*
 *.sln
 *.sw?
 
-# Graphify
+# Graphify & local agent configs
 graphify-out/
+.agents/

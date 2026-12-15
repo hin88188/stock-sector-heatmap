@@ -1,34 +1,29 @@
 # Stock Sector Heatmap (板塊強弱勢排行)
 
-![Version](https://img.shields.io/badge/version-1.8.1-blue.svg)
+![Version](https://img.shields.io/badge/version-1.9.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 一個基於 Web 的即時股市板塊熱力圖工具，專為分析美股 (US) 與港股 (HK) 的板塊強弱勢而設計。透過視覺化的方式，快速掌握市場資金流向與板塊輪動。
 
 ## 📸 介面預覽
 
-| 成交排行 | 成交排行（詳細） | 強勢排行 |
+| 成交排行 | 多週期熱力矩陣 | 板塊熱力圖 |
 |:---:|:---:|:---:|
-| ![成交排行](https://github.com/hin88188/stock-sector-heatmap/blob/main/screenshots/turnover_list.png) | ![成交排行（詳細）](https://github.com/hin88188/stock-sector-heatmap/blob/main/screenshots/turnover_list_detail.png) | ![強勢排行](https://github.com/hin88188/stock-sector-heatmap/blob/main/screenshots/strong_ranking.png) |
+| ![成交排行](https://github.com/hin88188/stock-sector-heatmap/blob/main/screenshots/turnover_ranking.png) | ![熱力矩陣](https://github.com/hin88188/stock-sector-heatmap/blob/main/screenshots/sector_matrix.png) | ![熱力圖](https://github.com/hin88188/stock-sector-heatmap/blob/main/screenshots/sector_heatmap.png) |
 
 ## ✨ 特色功能
 
-- **多市場支援**：即時切換 **美股 (US)** 與 **港股 (HK)** 數據。
-- **多重時間範圍**：支援 1日 (1D)、5日 (5D)、10日 (10D)、1月 (1M)、6月 (6M) 及 年初至今 (YTD) 的漲跌幅分析。
-- **加權算法**：採用 **市值加權平均 (Market-Cap Weighted Average)** 計算板塊漲跌幅，更真實反映市場狀況。
-- **搜尋股票**：支援跨市場模糊搜尋，快速定位到特定股票。
-- **互動式介面**：
-  - **板塊熱力圖**：以紅綠色塊直觀顯示板塊漲跌，色塊寬度代表相對強弱幅度。
-  - **詳細成分股**：點擊板塊即可展開查看該板塊的所有成分股。
-  - **市場寬度 (Market Breadth)**：顯示上漲/下跌家數比例。
-  - **恐懼與貪婪指數 (Fear & Greed Index)**：即時顯示市場情緒指標，含歷史走勢圖與極值標記。
-  - **52 週進度指示器**：在成交排行列表中，以漸層圓環顯示股票現價在 52 週高低點的相對位置，支援智慧預載與本地快取秒開。
-  - **股票詳情視窗**：點擊任一股票可開啟詳情頁，包含互動式走勢圖、完整財務數據與主要指標儀表板。
-- **現代化設計**：
-  - **響應式佈局 (Responsive)**：完美支援桌機與行動裝置。
-  - **深色模式 (Dark Mode)**：預設深色主題，並可一鍵切換淺色模式，適合長時間看盤。
-  - **語言切換**：支援繁體中文、簡體中文、英文三種語言，自動記憶使用者偏好。
-  - **設定面板**：可調整字型大小 (50%-200%)、外觀模式及語言，設定自動保存。
+- **多市場支援（900 美股 + 300 港股）**：即時切換 **🇺🇸 美股 (US)**（3 頁並行分頁抓取 900 檔與跨頁去重）與 **🇭🇰 港股 (HK)**（300 檔，全站統一 5 位數補零代碼顯示）。
+- **現代化 Pulse Hybrid 介面**：桌面可收合側欄（展開／迷你圖示窄軌記憶狀態）與 3 段式響應式基準字級；手機端雙層底部操作列＋頂部工具列；可展開／收合的頂部 3 張脈搏卡片（領漲跌前 3 強、恐懼與貪婪即時儀表、市場寬度 9 級距直方圖）。
+- **多維視圖與互動排序**：
+  - **成交排行**：虛擬滾動清單支援全欄位 3 態循環排序（`降序 → 升序 → 預設`）、左名稱右代碼兩端對齊與 52 週圓形進度環。
+  - **多週期矩陣與板塊熱力圖**：1D/5D/10D/1M/6M/YTD 熱力著色、總市值加權平均、前 24 大／全部板塊切換，搭配自適應右側停靠／抽屜式板塊成分股面板。
+- **分級相關度搜尋**：跨市場模糊搜尋（代碼完全匹配優先、`700`/`007`/`00700` 自動對應、中文組字防誤選、開啟即預載另一市場）。
+- **專業化彈窗儀表**：
+  - **個股詳情視窗**：`lightweight-charts` v5 分時／K 線圖（週期鈕保留紅綠漲跌幅配色）與格狀卡片式 31 項完整財務數據。
+  - **恐懼與貪婪指數**：50/50 對稱弧形儀表與昨／週／月回溯、純多色歷史走勢圖及指數百分位。
+  - **市場寬度分佈**：9 級距細柱直方圖（`≤-7%` 至 `≥7%`）搭配下緣左跌／中平／右漲 3 段斜切比例條。
+- **個人化偏好持久化**：深淺色模式、美式（綠漲紅跌）／港台（紅漲綠跌）配色、API 語言（繁／簡／Eng）、字型縮放（50%–200%）與介面折疊狀態自動保存於 `localStorage`。
 
 ## 🚀 快速開始
 
@@ -107,27 +102,32 @@ stock-sector-heatmap/
 ├── package.json            # 專案配置與依賴
 ├── vite.config.js          # Vite 配置（含 server.proxy）
 ├── wrangler.jsonc          # Cloudflare Workers + Static Assets 配置
+├── GLOSSARY.md             # 領域詞彙表
 ├── worker/
 │   ├── index.js            # Cloudflare Worker API 代理與安全防護
 │   └── index.test.js       # Worker 單元測試（node:test）
 ├── src/
 │   ├── main.jsx            # React 進入點
-│   ├── App.jsx             # 主要應用元件
-│   └── index.css           # 全域樣式
+│   ├── App.jsx             # 主應用編排層（狀態管理、持久化、分頁抓取與預載）
+│   ├── index.css           # 全域 Tailwind v4 樣式與紅漲綠跌覆寫
+│   ├── components/         # 模組化 UI 元件（TurnoverTable、SectorMatrix、彈窗等 13 個元件）
+│   └── utils/              # 常數、API 分頁與解析、市場運算工具與單元測試
 ├── assets/                 # 靜態資源圖檔
-├── docs/                   # 專案文件與 ADR
+├── docs/                   # 專案文件與 ADR（0001–0003）
 ├── tools/                  # 輔助工具腳本
 ├── screenshots/            # 截圖
 ├── CHANGELOG.md            # 更新日誌
 ├── CLAUDE.md               # AI 開發指引
+├── AGENTS.md               # 專案知識索引
 └── README.md               # 專案說明文件
 ```
 
 ## 📝 版本紀錄
 
-**最新版本: v1.8.1** (2026-12-14)
-- ⬆️ 升級核心技術棧至 React 19、Vite 8 與 TradingView Lightweight Charts 5（完成 v5 圖表 API 遷移）
-- 🛡️ 修補 7 項開發依賴資安漏洞、鎖定 `wrangler` 版本並清理未使用套件
+**最新版本: v1.9.0** (2026-12-15)
+- 🎨 完成 Pulse Hybrid 現代化響應式改版與程式碼模組化拆分（`src/components/`、`src/utils/`、`docs/adr/0003-modular-ui-architecture.md`）
+- 📡 美股透過 3 頁並行分頁請求擴充至 900 檔並支援全站 5 位數港股代碼顯示與分級相關度搜尋
+- 📈 全面升級成交排行 3 態排序、格狀 31 項個股彈窗、對稱式恐懼與貪婪儀表及 3 段斜切市場寬度圖表（含 22 項單元測試）
 
 👉 [查看完整更新日誌](CHANGELOG.md)
 

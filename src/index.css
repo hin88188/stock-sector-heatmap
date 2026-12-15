@@ -96,3 +96,30 @@ body {
     white-space: nowrap;
     border-width: 0;
 }
+
+/* === 原型切換與字型輔助類別 === */
+.quote-red-up {
+    --color-quote-up: #F03A55;
+    --color-quote-down: #06A870;
+}
+
+.font-variant-a {
+    font-family: 'Plus Jakarta Sans', 'PingFang TC', 'Noto Sans TC', system-ui, sans-serif;
+}
+
+.font-variant-b {
+    font-family: 'Inter', 'PingFang TC', 'Noto Sans TC', system-ui, sans-serif;
+}
+
+.font-variant-c {
+    font-family: 'Space Grotesk', 'PingFang TC', 'Noto Sans TC', system-ui, sans-serif;
+}
+
+.font-mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}

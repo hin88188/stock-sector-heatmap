@@ -1,20 +1,23 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-12-14
+**Generated:** 2026-12-15
 **Commit:** N/A (uncommitted changes might exist)
 
 ## OVERVIEW
-Stock Sector Heatmap is a React-based single-page application (SPA) that visualizes stock market data using a treemap layout. It displays stock performance across different sectors for US and HK markets, utilizing Vite for building and Tailwind CSS for styling.
+Stock Sector Heatmap (行業板塊) is a React-based single-page application (SPA) that visualizes US and HK market liquidity, sector rotation, and stock performance. It features a responsive hybrid layout: a high-density virtualized Turnover Ranking table, a heat-tinted multi-timeframe Sector Matrix, a squarified Sector Heatmap treemap, and interactive `lightweight-charts` v5 detail modals.
 
 ## STRUCTURE
 ```
 ./
+├── GLOSSARY.md     # Canonical domain vocabulary
 ├── assets/         # Static assets (images, fonts, etc.)
-├── docs/           # Documentation and related files
+├── docs/           # Documentation and ADRs (0001–0003)
 ├── screenshots/    # Application screenshots for documentation
 ├── src/            # Application source code
-│   ├── App.jsx     # Main application component (contains most of the logic)
-│   ├── index.css   # Global Tailwind CSS styles
+│   ├── App.jsx     # Main orchestrator (state, localStorage persistence, API & 52W prefetch)
+│   ├── components/ # Modular UI components (TurnoverTable, SectorMatrix, SectorHeatmap, modals, etc.)
+│   ├── utils/      # Constants, API/CSV parsers, pure market math & unit tests
+│   ├── index.css   # Global Tailwind v4 styles & quote-color override (.quote-red-up)
 │   └── main.jsx    # Application entry point
 ├── worker/         # Cloudflare Worker API reverse proxy & tests
 │   ├── index.js    # Edge proxy handler (lbkrs, feargreed, static assets)
@@ -27,35 +30,22 @@ Stock Sector Heatmap is a React-based single-page application (SPA) that visuali
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| Main Logic | `src/App.jsx` | Contains state management, data fetching, sector categorization, and treemap rendering logic. |
+| App Orchestration | `src/App.jsx` | State management, `localStorage` persistence, race-guarded API fetches, 52W batch prefetch. |
+| Constants & API Paths | `src/utils/constants.js` | `MARKETS` (US 900 / HK 300), `RANK_API_PAGE_SIZE`, `buildMarketRankPath`, `TIME_RANGES`, `IND_IDX`, `CHART_APIS`, `FG_RANGES`. |
+| API & Data Parsers | `src/utils/api.js` | `fetchMarketStocks` (3-page parallel US pagination), `parseChartData`, `parseDetailData`, `parseFearGreedCSV`, `fetchFearGreedData`, cache helpers, tests in `api.test.js`. |
+| Market Math & Sorting | `src/utils/marketMath.js` | Sector weighted averages, breadth stats, treemap layout, 3-state `sortStocksList`, `searchStocksList`, `formatDisplaySymbol`, tests in `marketMath.test.js`. |
+| Turnover Table | `src/components/TurnoverTable.jsx` | Virtual-scrolled sortable table (900 US / 300 HK rows), 52W ring, fixed liquidity rank `#`. |
+| Sector Views & Panel | `src/components/SectorMatrix.jsx`, `SectorHeatmap.jsx`, `SectorPanel.jsx` | Multi-timeframe matrix, top-24/all treemap, adaptive docked/drawer sector panel. |
+| Detail & Sentiment Modals | `src/components/StockDetailModal.jsx`, `FearGreedModal.jsx`, `MarketBreadthModal.jsx` | `lightweight-charts` v5 baseline/multi-color charts, 31-field grid, 5-segment F&G gauge. |
 | Edge Proxy | `worker/index.js` | Cloudflare Worker reverse proxy with allowlist, same-origin checks, and header sanitization. |
 | Worker Config | `wrangler.jsonc` | Cloudflare Workers + Static Assets deployment configuration. |
-| Styling | `src/index.css` | Global styles, Tailwind directives, and custom CSS variables. |
-| Build Config | `vite.config.js` | Vite configuration, including plugins and build options. |
-| Entry Point | `src/main.jsx` | React root rendering and development tool (`agentation`) setup. |
-| Dependencies | `package.json` | Project dependencies, scripts, and metadata. |
-
-## CODE MAP
-| Symbol | Type | Location | Role |
-|--------|------|----------|------|
-| `App` | Component | `src/App.jsx` | Main React component handling the entire heatmap application state and UI. |
-| `MARKETS` | Constant | `src/App.jsx` | Configuration object defining available markets (US, HK) and API endpoints. |
-| `LANGUAGES` | Constant | `src/App.jsx` | Configuration for supported languages (zh-HK, zh-CN, en). |
-| `TIME_RANGES` | Constant | `src/App.jsx` | Configuration for selectable time ranges (1D, 5D, 1M, etc.). |
-| `IND_IDX` | Constant | `src/App.jsx` | Mapping of API response array indices to data fields (Price, Change, Turnover, etc.). |
+| Styling | `src/index.css` | Global styles, Tailwind v4 directives, `.quote-red-up` quote-color flip. |
 
 ## CONVENTIONS
-- **State Management**: Uses React hooks (`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`) heavily within `App.jsx`. No external state management library (like Redux or Zustand) is currently used.
-- **Styling**: Tailwind CSS is the primary styling method, supplemented by custom CSS in `index.css`.
-- **Charting**: Uses `lightweight-charts` v5 (`addSeries` with `BaselineSeries`/`LineSeries` and `createSeriesMarkers`) for stock detail charts and the Fear & Greed history chart, while the primary visualization is a custom treemap layout implemented with DOM elements.
-- **Data Fetching**: Uses standard `fetch` API directly within `useEffect` hooks in `App.jsx`.
-
-## ANTI-PATTERNS (THIS PROJECT)
-- Avoid adding complex logic outside of `App.jsx` if it's tightly coupled to the main state, unless refactoring the entire component structure. The current architecture is highly centralized.
-- Do not introduce new state management libraries without careful consideration, given the current single-component state approach.
-
-## UNIQUE STYLES
-- The treemap layout algorithm is custom-implemented directly in the component using a squarified approach (implied by typical heatmap visualizations, though details are in `App.jsx`).
+- **State Management**: React hooks (`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`) in `App.jsx` + local component state; all user preferences persist in `localStorage`.
+- **Styling**: Tailwind CSS v4 (`@tailwindcss/vite`), custom variables in `src/index.css`, `tabular-nums` / `JetBrains Mono` for aligned financial numbers.
+- **Charting**: `lightweight-charts` v5 (`addSeries` with `BaselineSeries`/`LineSeries` and `createSeriesMarkers`) for `StockChart` and `FearGreedModal`.
+- **Testing**: `node:test` covers `worker/index.test.js`, `src/utils/marketMath.test.js`, and `src/utils/api.test.js` (22 unit tests).
 
 ## COMMANDS
 ```bash
@@ -68,7 +58,7 @@ npm run dev
 # Build for production (standard chunked assets in dist/)
 npm run build
 
-# Run Worker proxy unit tests
+# Run Worker proxy & marketMath unit tests
 npm test
 
 # Preview production build locally
@@ -82,8 +72,8 @@ npm run check
 ```
 
 ## NOTES
-- The application relies heavily on a single large file (`App.jsx`) which contains > 200,000 bytes. This might be a target for future refactoring into smaller, more manageable components.
+- Upstream `lbkrs` query parameter `pb_ttm` (`IND_IDX.PB = 10`) actually returns **P/E (TTM)**, so UI labels display `PE`.
 - The `agentation` tool is conditionally loaded in development mode only.
 - **API Proxy Architecture**: Dev uses Vite `server.proxy`, prod uses Cloudflare Workers + Static Assets (`worker/index.js`, `wrangler.jsonc`). Frontend uses relative paths (`/api/lbkrs/...`, `/api/feargreed/...`) — no CORS proxy needed. `/api/feargreed` proxies to `raw.githubusercontent.com` (`whit3rabbit/fear-greed-data`) with 1h edge caching and client-side direct fallback.
 - **Important**: Both Vite `server.proxy` and `worker/index.js` MUST omit `Accept-Language` for `/api/lbkrs/`, otherwise lbkrs.com API overrides the `locale` query parameter.
-- See `docs/adr/0002-cloudflare-workers-hosting.md` for hosting and proxy security architecture decisions.
+- See `docs/adr/0002-cloudflare-workers-hosting.md` and `docs/adr/0003-modular-ui-architecture.md` for architecture decisions, and `GLOSSARY.md` for domain terminology.
