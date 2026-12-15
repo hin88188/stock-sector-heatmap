@@ -2,6 +2,23 @@
 
 本文件記錄所有版本的更新內容。格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.0.0/)。
 
+## [v1.9.1] - 2026-12-15
+
+### 新增
+- 📅 **恐貪指數擴充「近6月」與「近2年」區間**：`FearGreedModal` 時間區間按鈕擴充為 `近1月 / 近6月 / 近1年 / 近2年 / 全部`（5 欄響應式排列），並將使用者選擇持久化於 `localStorage`（`fgRange`，於「重設全部設定」同步還原為 `近1年`）。
+- 📱 **手機端 Bottom Sheet 跟手下拉收起手勢**：抽離共用 `useBottomSheetDismiss` Hook 與純函式判斷模組（`src/utils/bottomSheet.js`），套用至 `StockDetailModal`（含手機端「同板塊」覆蓋清單）與 `SectorPanel`；擴大頂部橫條觸控熱區與按壓視覺回饋，內容區在 `scrollTop <= 1` 且垂直下拉位移達水平 `1.3` 倍時才接管為下拉關閉（保護 `lightweight-charts` 橫向查價）。
+- 🔒 **手機端 2D 表格單軸鎖定與 iOS Safari 邊界防回彈**：抽離共用 `useTableScrollLock` Hook 與純函式判斷模組（`src/utils/tableScrollLock.js`），套用至 `SectorMatrix`（熱力矩陣）與 `TurnoverTable`（成交排行），於起手鎖定單軸並阻斷四向邊界外拉造成的橡皮筋露白。
+- 🧪 **擴充單元測試套件（33 項測試）與文件紀錄**：新增 `src/utils/bottomSheet.test.js`、`src/utils/tableScrollLock.test.js` 並補齊 `api.test.js` / `worker/index.test.js` 恐貪解析與邊緣代理案例；新增 `docs/adr/0004-fear-greed-next-data-primary-source.md`、將 `ADR-0001` 標記為 `Superseded by 0004`，並於 `GLOSSARY.md` 新增 **Sentiment Lookback Range** 與更新 **Historical Lookback Points**。
+
+### 變更
+- 🔄 **恐貪指數主來源切換至 `feargreedmeter.com` SSR `__NEXT_DATA__`**：
+  - `worker/index.js` 將 `/api/feargreed` 改為抓取 `https://feargreedmeter.com/fear-and-greed-index`（無 Next.js `buildId` 失效風險），於 Cloudflare Edge 解析 `__NEXT_DATA__` 並輸出精簡 JSON（約 32 KB、維持 1 小時快取；若上游回傳異常 HTML 則回傳 `502` 且 `Cache-Control: no-store`），`vite.config.js` 同步改指 `feargreedmeter.com`。
+  - 前端 `parseFearGreedPrimaryPayload` 同時相容邊緣精簡 JSON 與本地 SSR HTML，優先採用上游官方 `previous_close`、`one_week_ago`、`one_month_ago` 對照值，失敗時自動 fallback 至原 GitHub CSV（`FEAR_GREED_DIRECT_URL`），並將快取鍵升級為 `stockdata_feargreed_v2`。
+
+### 修復
+- 📐 **修正手機瀏覽器 `X` 關閉按鈕溢位裁切**：`index.html` 加入 `viewport-fit=cover`，全站彈窗與底部抽屜（`StockDetailModal`、`SectorPanel`、`FearGreedModal`、`MarketBreadthModal`、`SearchModal`）改用 `dvh` 動態視口與頂部安全留白（`pt-[max(env(safe-area-inset-top),16px)]`），並收緊個股彈窗手機版標題列排版，避免長位數報價或字級放大把 `X` 擠出視口。
+- 🚫 **停用手機瀏覽器誤觸 Pull-to-Refresh**：`src/index.css` 對 `html, body` 同時套用 `overscroll-behavior: none` 與 `100dvh`，主滾動區與各彈窗內部容器補上 `overscroll-y-contain`，`PulseCards` 橫向滑動列補上 `overscroll-x-contain`。
+
 ## [v1.9.0] - 2026-12-15
 
 ### 新增

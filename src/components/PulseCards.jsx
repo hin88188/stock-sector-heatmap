@@ -22,7 +22,7 @@ export const PulseCards = ({
 
     return (
         <div className="px-2.5 sm:px-4 pt-2.5 flex-shrink-0">
-            <section className="flex lg:grid lg:grid-cols-[minmax(0,1.45fr)_minmax(0,0.9fr)_minmax(0,1fr)] gap-2.5 overflow-x-auto no-scrollbar snap-x">
+            <section className="flex lg:grid lg:grid-cols-[minmax(0,1.45fr)_minmax(0,0.9fr)_minmax(0,1fr)] gap-2.5 overflow-x-auto overscroll-x-contain no-scrollbar snap-x">
                 {/* 卡 1：領漲前 3 強 & 領跌前 3 強 */}
                 <div className="min-w-[330px] lg:min-w-0 snap-start rounded-2xl bg-white dark:bg-[#121822] border border-gray-200/80 dark:border-white/[0.07] px-3.5 py-2.5 grid grid-cols-2 gap-3">
                     <div className="min-w-0 space-y-1">

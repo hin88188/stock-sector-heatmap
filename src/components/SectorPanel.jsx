@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { TIME_RANGES, IND_IDX } from '../utils/constants.js';
 import {
     formatPercent,
@@ -11,6 +11,7 @@ import {
 } from '../utils/marketMath.js';
 import { Icons } from './Icons.jsx';
 import { TickerLogo, WeekRangeRing } from './Widgets.jsx';
+import { useBottomSheetDismiss } from '../hooks/useBottomSheetDismiss.js';
 
 export const SectorPanel = ({
     activeSectorObj,
@@ -23,6 +24,17 @@ export const SectorPanel = ({
     darkMode,
 }) => {
     const [sortDir, setSortDir] = useState('desc');
+    const sheetRef = useRef(null);
+    const backdropRef = useRef(null);
+    const mobileScrollRef = useRef(null);
+
+    const { isHandlePressed } = useBottomSheetDismiss({
+        enabled: Boolean(activeSectorObj),
+        sheetRef,
+        backdropRef,
+        getScrollElement: () => mobileScrollRef.current,
+        onClose,
+    });
 
     const sortedStocks = useMemo(() => {
         if (!activeSectorObj) return [];
@@ -35,9 +47,12 @@ export const SectorPanel = ({
 
     if (!activeSectorObj) return null;
 
-    const panelBody = (
+    const renderPanelBody = (scrollRef, isMobileSheet) => (
         <>
-            <div className="px-4 py-3 border-b border-gray-200 dark:border-white/[0.08] flex items-center justify-between gap-2 flex-shrink-0">
+            <div
+                data-sheet-drag-handle={isMobileSheet ? 'true' : undefined}
+                className="px-4 py-3 border-b border-gray-200 dark:border-white/[0.08] flex items-center justify-between gap-2 flex-shrink-0"
+            >
                 <div className="min-w-0">
                     <div className="flex items-center gap-2">
                         <h3 className="font-bold text-sm sm:text-base text-gray-900 dark:text-white truncate">{activeSectorObj.name}</h3>
@@ -120,7 +135,10 @@ export const SectorPanel = ({
                 </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-gray-100 dark:divide-white/[0.05]">
+            <div
+                ref={scrollRef || undefined}
+                className={`flex-1 overflow-y-auto overscroll-y-contain divide-y divide-gray-100 dark:divide-white/[0.05] ${isMobileSheet ? 'pb-[env(safe-area-inset-bottom)]' : ''}`}
+            >
                 {sortedStocks.map((s, idx) => {
                     const chg = parseFloat(s.indicators?.[timeRange.idx]) || 0;
                     const price = parseFloat(s.indicators?.[IND_IDX.PRICE]);
@@ -174,22 +192,33 @@ export const SectorPanel = ({
         <>
             {/* 超寬桌面端 (≥1440px)：右側並排停靠 */}
             <aside className="hidden min-[1440px]:flex min-[1440px]:flex-col w-[360px] flex-shrink-0 bg-white dark:bg-[#0F141D] border-l border-gray-200 dark:border-white/[0.07] min-h-0">
-                {panelBody}
+                {renderPanelBody(null, false)}
             </aside>
 
             {/* 中寬度桌面 (1024–1439px) 右側抽屜 + 手機端 Bottom Sheet */}
             <div
-                className="min-[1440px]:hidden fixed inset-0 z-[75] flex flex-col justify-end lg:flex-row lg:justify-end bg-black/55 backdrop-blur-xs"
+                ref={backdropRef}
+                className="min-[1440px]:hidden fixed inset-0 z-[75] h-[100dvh] flex flex-col justify-end lg:flex-row lg:justify-end pt-[max(env(safe-area-inset-top),16px)] lg:pt-0 bg-black/55 backdrop-blur-xs overscroll-none"
                 onClick={onClose}
             >
                 <div
+                    ref={sheetRef}
                     onClick={(e) => e.stopPropagation()}
-                    className="h-[80vh] w-full lg:h-full lg:w-[400px] rounded-t-2xl lg:rounded-none lg:rounded-l-2xl bg-white dark:bg-[#11161F] border-t lg:border-t-0 lg:border-l border-gray-200 dark:border-white/10 flex flex-col overflow-hidden shadow-2xl"
+                    className="h-[82dvh] max-h-full w-full lg:h-full lg:w-[400px] rounded-t-2xl lg:rounded-none lg:rounded-l-2xl bg-white dark:bg-[#11161F] border-t lg:border-t-0 lg:border-l border-gray-200 dark:border-white/10 flex flex-col overflow-hidden shadow-2xl"
                 >
-                    <div className="lg:hidden flex justify-center pt-2 pb-0.5 flex-shrink-0">
-                        <div className="w-10 h-1 rounded-full bg-gray-300 dark:bg-gray-700" />
+                    <div
+                        data-sheet-drag-handle="true"
+                        data-sheet-handle-bar="true"
+                        className="lg:hidden flex justify-center py-2.5 flex-shrink-0 touch-none select-none cursor-grab active:cursor-grabbing"
+                    >
+                        <div
+                            className={`h-1 rounded-full transition-all duration-150 ${isHandlePressed
+                                ? 'w-12 bg-gray-400 dark:bg-gray-500'
+                                : 'w-10 bg-gray-300 dark:bg-gray-700'
+                                }`}
+                        />
                     </div>
-                    {panelBody}
+                    {renderPanelBody(mobileScrollRef, true)}
                 </div>
             </div>
         </>

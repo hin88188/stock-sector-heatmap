@@ -67,7 +67,7 @@ export const SearchModal = ({ isOpen, onClose, allStocksData, currentMarket, tim
 
     return (
         <div
-            className="fixed inset-0 z-[90] flex items-start justify-center pt-[12vh] px-4 bg-black/60 backdrop-blur-xs"
+            className="fixed inset-0 z-[90] h-[100dvh] flex items-start justify-center pt-[10dvh] px-4 bg-black/60 backdrop-blur-xs overscroll-none"
             onClick={onClose}
             role="dialog"
             aria-modal="true"
@@ -125,7 +125,7 @@ export const SearchModal = ({ isOpen, onClose, allStocksData, currentMarket, tim
                     ))}
                 </div>
 
-                <div ref={resultsContainerRef} className="max-h-[340px] overflow-y-auto divide-y divide-gray-100 dark:divide-white/[0.05]">
+                <div ref={resultsContainerRef} className="max-h-[340px] overflow-y-auto overscroll-y-contain divide-y divide-gray-100 dark:divide-white/[0.05]">
                     {results.length === 0 ? (
                         <div className="py-10 text-center text-sm text-gray-400">
                             {scopePoolCount === 0 ? '正在載入市場資料...' : '找不到符合的標的'}

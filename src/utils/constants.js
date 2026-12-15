@@ -95,6 +95,16 @@ export const FG_RANGES = [
     { min: 80, max: 100, label: '極度貪婪', color: '#22c55e' },
 ];
 
+export const FG_LOOKBACK_RANGES = [
+    { id: '1M', label: '近1月' },
+    { id: '6M', label: '近6月' },
+    { id: '1Y', label: '近1年' },
+    { id: '2Y', label: '近2年' },
+    { id: 'ALL', label: '全部' },
+];
+
+export const DEFAULT_FG_RANGE = '1Y';
+
 export const FEAR_GREED_DIRECT_URL =
     'https://raw.githubusercontent.com/whit3rabbit/fear-greed-data/refs/heads/main/datasets/cnn_fear_greed.csv';
 

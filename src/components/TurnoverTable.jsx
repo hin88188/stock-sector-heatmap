@@ -13,6 +13,7 @@ import {
 } from '../utils/marketMath.js';
 import { Icons } from './Icons.jsx';
 import { TickerLogo, WeekRangeRing } from './Widgets.jsx';
+import { useTableScrollLock } from '../hooks/useTableScrollLock.js';
 
 export const TurnoverTable = ({
     stocks,
@@ -70,6 +71,8 @@ export const TurnoverTable = ({
         () => sortStocksList(stocks, tableSort, timeRange.idx, sectorAvgChanges, turnoverRankMap),
         [stocks, tableSort, timeRange.idx, sectorAvgChanges, turnoverRankMap]
     );
+
+    useTableScrollLock(scrollContainerRef, { enabled: sortedStocks.length > 0 });
 
     const toggleSort = useCallback((key) => {
         setTableSort((prev) => {

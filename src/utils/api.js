@@ -8,7 +8,7 @@ import {
 } from './constants.js';
 
 export const getCacheKey = (mkt, lang) => `stockdata_${mkt}_${lang}_${MARKETS[mkt]?.limit || RANK_API_PAGE_SIZE}`;
-export const getFGCacheKey = () => 'stockdata_feargreed';
+export const getFGCacheKey = () => 'stockdata_feargreed_v2';
 
 export const readCache = (key) => {
     try {
@@ -174,6 +174,100 @@ export const parseDetailData = (raw) => {
     return calculateDerivedFields(baseData);
 };
 
+const NEXT_DATA_RE = /<script[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+const toFiniteNumber = (val) => {
+    if (val === undefined || val === null || val === '') return null;
+    const num = Number(val);
+    return Number.isFinite(num) ? num : null;
+};
+
+// 依日期升序補齊最新一筆缺少的昨收 / 上週 / 上月對照值
+const fillMissingLookbacks = (items) => {
+    if (!items?.length) return items;
+
+    const latestIndex = items.length - 1;
+    const latest = items[latestIndex];
+    const prevItem = latestIndex > 0 ? items[latestIndex - 1] : latest;
+
+    if (toFiniteNumber(latest.previous_close) === null) {
+        latest.previous_close = prevItem.now;
+    }
+
+    const needWeek = toFiniteNumber(latest.one_week_ago) === null;
+    const needMonth = toFiniteNumber(latest.one_month_ago) === null;
+    if (!needWeek && !needMonth) return items;
+
+    const latestDateMs = new Date(`${latest.date}T00:00:00Z`).getTime();
+    const findLookback = (daysAgo) => {
+        const targetMs = latestDateMs - daysAgo * MS_PER_DAY;
+        for (let i = latestIndex - 1; i >= 0; i--) {
+            const itemMs = new Date(`${items[i].date}T00:00:00Z`).getTime();
+            if (itemMs <= targetMs) return items[i].now;
+        }
+        return items[0].now;
+    };
+
+    if (needWeek) latest.one_week_ago = findLookback(7);
+    if (needMonth) latest.one_month_ago = findLookback(30);
+    return items;
+};
+
+/**
+ * 解析 feargreedmeter.com 精簡 JSON（Worker 輸出）或 SSR HTML（__NEXT_DATA__）
+ * @param {string} rawText
+ */
+export const parseFearGreedPrimaryPayload = (rawText) => {
+    if (!rawText || typeof rawText !== 'string') return null;
+
+    let parsed = null;
+    try {
+        parsed = JSON.parse(rawText);
+    } catch {
+        const match = rawText.match(NEXT_DATA_RE);
+        if (!match?.[1]) return null;
+        try {
+            parsed = JSON.parse(match[1]);
+        } catch {
+            return null;
+        }
+    }
+
+    const rawList =
+        parsed?.fgi
+        ?? parsed?.props?.pageProps?.data?.fgiData?.fgi
+        ?? parsed?.pageProps?.data?.fgiData?.fgi;
+    if (!Array.isArray(rawList) || rawList.length === 0) return null;
+
+    const dateMap = new Map();
+    for (const item of rawList) {
+        const date = typeof item?.date === 'string' ? item.date.trim() : '';
+        const now = toFiniteNumber(item?.now);
+        if (!ISO_DATE_RE.test(date) || now === null) continue;
+        dateMap.set(date, { date, now, raw: item });
+    }
+
+    if (dateMap.size === 0) return null;
+
+    const sorted = Array.from(dateMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+    const lastIdx = sorted.length - 1;
+    const items = sorted.map((entry, idx) => {
+        if (idx !== lastIdx) {
+            return { date: entry.date, now: entry.now };
+        }
+        const latest = { date: entry.date, now: entry.now };
+        for (const key of ['previous_close', 'one_week_ago', 'one_month_ago']) {
+            const num = toFiniteNumber(entry.raw?.[key]);
+            if (num !== null) latest[key] = num;
+        }
+        return latest;
+    });
+
+    return fillMissingLookbacks(items);
+};
+
 export const parseFearGreedCSV = (csvText) => {
     if (!csvText || typeof csvText !== 'string') return null;
     const lines = csvText.trim().split(/\r?\n/);
@@ -206,53 +300,33 @@ export const parseFearGreedCSV = (csvText) => {
     if (dateMap.size === 0) return null;
 
     const items = Array.from(dateMap.values()).sort((a, b) => a.date.localeCompare(b.date));
-    const latestIndex = items.length - 1;
-    const latest = items[latestIndex];
-    const prevItem = latestIndex > 0 ? items[latestIndex - 1] : latest;
-    latest.previous_close = prevItem.now;
-
-    const latestDateMs = new Date(`${latest.date}T00:00:00Z`).getTime();
-    const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-    const findLookback = (daysAgo) => {
-        const targetMs = latestDateMs - daysAgo * MS_PER_DAY;
-        for (let i = latestIndex - 1; i >= 0; i--) {
-            const itemMs = new Date(`${items[i].date}T00:00:00Z`).getTime();
-            if (itemMs <= targetMs) return items[i].now;
-        }
-        return items[0].now;
-    };
-
-    latest.one_week_ago = findLookback(7);
-    latest.one_month_ago = findLookback(30);
-
-    return items;
+    return fillMissingLookbacks(items);
 };
 
-export const fetchFearGreedData = async () => {
-    const proxyUrl = API.feargreed('/datasets/cnn_fear_greed.csv');
+export const fetchFearGreedData = async ({ fetchImpl = fetch } = {}) => {
+    const primaryUrl = API.feargreed('/fear-and-greed-index');
     const fallbackUrl = FEAR_GREED_DIRECT_URL;
 
-    const tryFetchAndParse = async (url, timeoutMs = 5000) => {
-        const res = await fetch(url, {
+    const tryFetchAndParse = async (url, parser, timeoutMs = 5000) => {
+        const res = await fetchImpl(url, {
             signal: AbortSignal.timeout(timeoutMs),
             cache: 'no-store',
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const text = await res.text();
-        const data = parseFearGreedCSV(text);
+        const data = parser(text);
         if (!data || data.length === 0) throw new Error('Empty parsed data');
         return data;
     };
 
     try {
-        return await tryFetchAndParse(proxyUrl, 4000);
+        return await tryFetchAndParse(primaryUrl, parseFearGreedPrimaryPayload, 5000);
     } catch (e) {
-        console.warn('[FearGreed] Proxy fetch failed, falling back to direct URL...', e.message);
+        console.warn('[FearGreed] Primary fetch failed, falling back to GitHub CSV...', e.message);
     }
 
     try {
-        return await tryFetchAndParse(fallbackUrl, 6000);
+        return await tryFetchAndParse(fallbackUrl, parseFearGreedCSV, 6000);
     } catch (e) {
         console.error('[FearGreed] Direct fallback fetch error:', e);
         return null;

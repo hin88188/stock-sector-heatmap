@@ -1,6 +1,6 @@
 # Stock Sector Heatmap (板塊強弱勢排行)
 
-![Version](https://img.shields.io/badge/version-1.9.0-blue.svg)
+![Version](https://img.shields.io/badge/version-1.9.1-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 一個基於 Web 的即時股市板塊熱力圖工具，專為分析美股 (US) 與港股 (HK) 的板塊強弱勢而設計。透過視覺化的方式，快速掌握市場資金流向與板塊輪動。
@@ -21,7 +21,7 @@
 - **分級相關度搜尋**：跨市場模糊搜尋（代碼完全匹配優先、`700`/`007`/`00700` 自動對應、中文組字防誤選、開啟即預載另一市場）。
 - **專業化彈窗儀表**：
   - **個股詳情視窗**：`lightweight-charts` v5 分時／K 線圖（週期鈕保留紅綠漲跌幅配色）與格狀卡片式 31 項完整財務數據。
-  - **恐懼與貪婪指數**：50/50 對稱弧形儀表與昨／週／月回溯、純多色歷史走勢圖及指數百分位。
+  - **恐懼與貪婪指數**：50/50 對稱弧形儀表與昨／週／月回溯、純多色歷史走勢圖、5 段區間切換（`近1月 / 近6月 / 近1年 / 近2年 / 全部`，偏好持久化）及指數百分位。
   - **市場寬度分佈**：9 級距細柱直方圖（`≤-7%` 至 `≥7%`）搭配下緣左跌／中平／右漲 3 段斜切比例條。
 - **個人化偏好持久化**：深淺色模式、美式（綠漲紅跌）／港台（紅漲綠跌）配色、API 語言（繁／簡／Eng）、字型縮放（50%–200%）與介面折疊狀態自動保存於 `localStorage`。
 
@@ -54,7 +54,7 @@
 
 4. 測試與建置：
    ```bash
-   npm test            # 執行 Cloudflare Worker 代理單元測試
+   npm test            # 執行 33 項單元測試（worker / marketMath / api / bottomSheet / tableScrollLock）
    npm run build       # 建置標準靜態資源至 dist/ 目錄
    npm run preview     # 預覽 Vite 建置產物
    npm run preview:worker  # 建置並以 Wrangler 在本機模擬 Cloudflare Worker 環境
@@ -68,7 +68,7 @@
 
 ```
 瀏覽器 → Cloudflare Worker → /api/lbkrs/*      → m-gl.lbkrs.com（市場 API，即時不快取）
-                          → /api/feargreed/*  → raw.githubusercontent.com（恐貪指數，邊緣快取 1 小時）
+                          → /api/feargreed/*  → feargreedmeter.com（恐貪指數 SSR 精簡 JSON，邊緣快取 1 小時＋GitHub CSV 備援）
                           → /*                → Static Assets（dist/ 靜態資源）
 ```
 
@@ -111,9 +111,10 @@ stock-sector-heatmap/
 │   ├── App.jsx             # 主應用編排層（狀態管理、持久化、分頁抓取與預載）
 │   ├── index.css           # 全域 Tailwind v4 樣式與紅漲綠跌覆寫
 │   ├── components/         # 模組化 UI 元件（TurnoverTable、SectorMatrix、彈窗等 13 個元件）
-│   └── utils/              # 常數、API 分頁與解析、市場運算工具與單元測試
+│   ├── hooks/              # 共用觸控與手勢 Hooks（useBottomSheetDismiss、useTableScrollLock）
+│   └── utils/              # 常數、API 分頁與解析、市場運算、手勢與滾動鎖定純函式及單元測試
 ├── assets/                 # 靜態資源圖檔
-├── docs/                   # 專案文件與 ADR（0001–0003）
+├── docs/                   # 專案文件與 ADR（0001–0004）
 ├── tools/                  # 輔助工具腳本
 ├── screenshots/            # 截圖
 ├── CHANGELOG.md            # 更新日誌
@@ -124,10 +125,10 @@ stock-sector-heatmap/
 
 ## 📝 版本紀錄
 
-**最新版本: v1.9.0** (2026-12-15)
-- 🎨 完成 Pulse Hybrid 現代化響應式改版與程式碼模組化拆分（`src/components/`、`src/utils/`、`docs/adr/0003-modular-ui-architecture.md`）
-- 📡 美股透過 3 頁並行分頁請求擴充至 900 檔並支援全站 5 位數港股代碼顯示與分級相關度搜尋
-- 📈 全面升級成交排行 3 態排序、格狀 31 項個股彈窗、對稱式恐懼與貪婪儀表及 3 段斜切市場寬度圖表（含 22 項單元測試）
+**最新版本: v1.9.1** (2026-12-15)
+- 🔄 恐貪指數主來源切換至 `feargreedmeter.com` SSR `__NEXT_DATA__`（邊緣抽離精簡 JSON ＋ GitHub CSV 自動備援），新增 `近6月 / 近2年` 區間並支援偏好持久化
+- 📱 修復手機端 `X` 按鈕溢位與誤觸下拉重整（全面改用 `dvh` + `overscroll-behavior: none`），並為個股詳情與板塊面板加入跟手下拉收起手勢
+- 🔒 為熱力矩陣與成交排行加入 2D 表格單軸鎖定與 iOS Safari 邊界防回彈（含 33 項單元測試與 `ADR-0004`）
 
 👉 [查看完整更新日誌](CHANGELOG.md)
 

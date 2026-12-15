@@ -31,14 +31,14 @@ export const MarketBreadthModal = ({ isOpen, onClose, stats, timeRangeLabel, col
 
     return (
         <div
-            className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs"
+            className="fixed inset-0 z-[80] h-[100dvh] flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs overscroll-none"
             onClick={onClose}
             role="dialog"
             aria-modal="true"
             aria-label="市場寬度分佈"
         >
             <div
-                className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#111318] border border-gray-200 dark:border-white/10 shadow-2xl overflow-hidden"
+                className="w-full max-w-lg max-h-[92dvh] overflow-y-auto overscroll-y-contain rounded-2xl bg-white dark:bg-[#111318] border border-gray-200 dark:border-white/10 shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="px-5 py-3.5 border-b border-gray-200 dark:border-white/[0.08] flex items-center justify-between">

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createChart, LineSeries, LineStyle } from 'lightweight-charts';
-import { FG_RANGES } from '../utils/constants.js';
+import { FG_RANGES, FG_LOOKBACK_RANGES, DEFAULT_FG_RANGE } from '../utils/constants.js';
 import { getFGStatus } from '../utils/marketMath.js';
 import { Icons } from './Icons.jsx';
 
@@ -84,10 +84,7 @@ const FearGreedHistoryChart = ({ chartData, darkMode, onHoverPoint }) => {
     const seriesListRef = useRef([]);
     const [overlays, setOverlays] = useState({ bands: null, maxPt: null, minPt: null, plotWidth: 0 });
 
-    const getColor = (value) => {
-        const range = FG_RANGES.find((r) => value >= r.min && value <= r.max);
-        return range ? range.color : '#eab308';
-    };
+    const getColor = (value) => getFGStatus(value).color;
 
     const segments = useMemo(() => {
         if (!chartData?.length) return [];
@@ -345,8 +342,17 @@ const FearGreedHistoryChart = ({ chartData, darkMode, onHoverPoint }) => {
     );
 };
 
-export const FearGreedModal = ({ isOpen, onClose, data, darkMode }) => {
-    const [fgRange, setFgRange] = useState('1Y');
+export const FearGreedModal = ({
+    isOpen,
+    onClose,
+    data,
+    darkMode,
+    fgRange: controlledFgRange,
+    setFgRange: setControlledFgRange,
+}) => {
+    const [internalFgRange, setInternalFgRange] = useState(DEFAULT_FG_RANGE);
+    const fgRange = controlledFgRange ?? internalFgRange;
+    const setFgRange = setControlledFgRange ?? setInternalFgRange;
     const [hoveredPoint, setHoveredPoint] = useState(null);
 
     useEffect(() => {
@@ -368,9 +374,15 @@ export const FearGreedModal = ({ isOpen, onClose, data, darkMode }) => {
         if (fgRange === '1M') {
             cutoff = new Date(anchor);
             cutoff.setUTCMonth(cutoff.getUTCMonth() - 1);
+        } else if (fgRange === '6M') {
+            cutoff = new Date(anchor);
+            cutoff.setUTCMonth(cutoff.getUTCMonth() - 6);
         } else if (fgRange === '1Y') {
             cutoff = new Date(anchor);
             cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 1);
+        } else if (fgRange === '2Y') {
+            cutoff = new Date(anchor);
+            cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 2);
         }
         return data.filter((d) => new Date(`${d.date}T00:00:00Z`) >= cutoff);
     }, [data, latest, fgRange]);
@@ -400,14 +412,14 @@ export const FearGreedModal = ({ isOpen, onClose, data, darkMode }) => {
 
     return (
         <div
-            className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-xs"
+            className="fixed inset-0 z-[80] h-[100dvh] flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-xs overscroll-none"
             onClick={onClose}
             role="dialog"
             aria-modal="true"
             aria-label="恐懼與貪婪指數"
         >
             <div
-                className="w-full max-w-[440px] lg:max-w-[480px] max-h-[92vh] rounded-2xl bg-white dark:bg-[#111318] border border-gray-200 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden"
+                className="w-full max-w-[440px] lg:max-w-[480px] max-h-[92dvh] rounded-2xl bg-white dark:bg-[#111318] border border-gray-200 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="px-4 sm:px-5 py-2.5 flex items-center justify-between border-b border-gray-100 dark:border-white/[0.06] flex-shrink-0">
@@ -426,7 +438,7 @@ export const FearGreedModal = ({ isOpen, onClose, data, darkMode }) => {
                     </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-3 space-y-3">
+                <div className="flex-1 overflow-y-auto overscroll-y-contain px-4 sm:px-5 py-3 space-y-3">
                     <div className="grid grid-cols-2 items-center">
                         <div className="flex items-center justify-center pr-2 sm:pr-3">
                             <FearGreedArcGauge value={latest.now} darkMode={darkMode} />
@@ -452,18 +464,14 @@ export const FearGreedModal = ({ isOpen, onClose, data, darkMode }) => {
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        {[
-                            { id: '1M', label: '近1月' },
-                            { id: '1Y', label: '近1年' },
-                            { id: 'ALL', label: '全部' },
-                        ].map((r) => {
+                    <div className="grid grid-cols-5 gap-1.5">
+                        {FG_LOOKBACK_RANGES.map((r) => {
                             const active = fgRange === r.id;
                             return (
                                 <button
                                     key={r.id}
                                     onClick={() => setFgRange(r.id)}
-                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${active
+                                    className={`py-1.5 px-1 text-center whitespace-nowrap rounded-lg text-xs font-semibold border transition-colors ${active
                                         ? 'border-gray-900 dark:border-white/80 text-gray-900 dark:text-white bg-gray-100/60 dark:bg-white/[0.06]'
                                         : 'border-gray-200 dark:border-white/15 text-gray-500 dark:text-gray-400 hover:border-gray-400 dark:hover:border-white/35'
                                         }`}

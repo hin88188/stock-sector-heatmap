@@ -6,8 +6,66 @@ const LBKRS_ALLOWED_PATHS = new Set([
     '/api/forward/v3/quote/kline',
 ]);
 
-const FEARGREED_ALLOWED_PATHS = new Set(['/datasets/cnn_fear_greed.csv']);
+const FEARGREED_ALLOWED_PATHS = new Set(['/fear-and-greed-index']);
 const FEARGREED_CACHE_TTL_SECONDS = 3600;
+const NEXT_DATA_RE = /<script[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const toFiniteNumber = (val) => {
+    if (val === undefined || val === null || val === '') return null;
+    const num = Number(val);
+    return Number.isFinite(num) ? num : null;
+};
+
+/**
+ * 從 feargreedmeter.com SSR HTML 的 __NEXT_DATA__ 抽取精簡恐貪序列
+ * @param {string} html
+ */
+export function extractFearGreedPayloadFromHtml(html) {
+    if (!html || typeof html !== 'string') return null;
+    const match = html.match(NEXT_DATA_RE);
+    if (!match?.[1]) return null;
+
+    let parsed;
+    try {
+        parsed = JSON.parse(match[1]);
+    } catch {
+        return null;
+    }
+
+    const fgiData = parsed?.props?.pageProps?.data?.fgiData;
+    const rawList = fgiData?.fgi;
+    if (!Array.isArray(rawList) || rawList.length === 0) return null;
+
+    const dateMap = new Map();
+    for (const item of rawList) {
+        const date = typeof item?.date === 'string' ? item.date.trim() : '';
+        const now = toFiniteNumber(item?.now);
+        if (!ISO_DATE_RE.test(date) || now === null) continue;
+        dateMap.set(date, { date, now, raw: item });
+    }
+
+    if (dateMap.size === 0) return null;
+
+    const sorted = Array.from(dateMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+    const lastIdx = sorted.length - 1;
+    const fgi = sorted.map((entry, idx) => {
+        if (idx !== lastIdx) {
+            return { date: entry.date, now: entry.now };
+        }
+        const latest = { date: entry.date, now: entry.now };
+        for (const key of ['previous_close', 'one_week_ago', 'one_month_ago']) {
+            const num = toFiniteNumber(entry.raw?.[key]);
+            if (num !== null) latest[key] = num;
+        }
+        return latest;
+    });
+
+    return {
+        fgi,
+        last_update: typeof fgiData?.last_update === 'string' ? fgiData.last_update : null,
+    };
+}
 
 const PROXY_ROUTES = [
     {
@@ -21,9 +79,8 @@ const PROXY_ROUTES = [
     {
         prefix: '/api/feargreed',
         allowedPaths: FEARGREED_ALLOWED_PATHS,
-        buildTargetUrl: (upstreamPath) =>
-            `https://raw.githubusercontent.com/whit3rabbit/fear-greed-data/refs/heads/main${upstreamPath}`,
-        accept: 'text/csv, text/plain, */*',
+        buildTargetUrl: (upstreamPath) => `https://feargreedmeter.com${upstreamPath}`,
+        accept: 'text/html, application/xhtml+xml, */*',
         fetchOptions: {
             cf: {
                 cacheEverything: true,
@@ -35,6 +92,21 @@ const PROXY_ROUTES = [
         },
         getCacheControl: (upstreamRes) =>
             upstreamRes.ok ? `public, max-age=${FEARGREED_CACHE_TTL_SECONDS}` : 'no-store',
+        transformResponse: async (upstreamRes) => {
+            const html = await upstreamRes.text();
+            const payload = extractFearGreedPayloadFromHtml(html);
+            if (!payload) {
+                return textResponse('Bad Gateway', 502, { 'Cache-Control': 'no-store' });
+            }
+            return new Response(JSON.stringify(payload), {
+                status: 200,
+                headers: {
+                    'Content-Type': 'application/json; charset=utf-8',
+                    'Cache-Control': `public, max-age=${FEARGREED_CACHE_TTL_SECONDS}`,
+                    'X-Content-Type-Options': 'nosniff',
+                },
+            });
+        },
     },
 ];
 
@@ -125,6 +197,9 @@ async function handleApiRequest(request, url, upstreamFetch) {
             headers: buildUpstreamHeaders(request, route.accept),
             ...route.fetchOptions,
         });
+        if (upstreamRes.ok && route.transformResponse) {
+            return await route.transformResponse(upstreamRes);
+        }
         return buildProxyResponse(upstreamRes, route.getCacheControl(upstreamRes));
     } catch {
         return textResponse('Bad Gateway', 502, { 'Cache-Control': 'no-store' });

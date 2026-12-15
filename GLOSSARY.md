@@ -60,12 +60,16 @@ _Avoid_: PB, earnings multiple
 A 0–100 composite sentiment indicator ranging from Extreme Fear to Extreme Greed, tracked with historical trends.
 _Avoid_: Sentiment score, greed meter
 
+**Sentiment Lookback Range**:
+The lookback horizon (`1M`, `6M`, `1Y`, `2Y`, `ALL`) used to filter the historical trend chart and **Index Percentile** inside the **Fear & Greed Index** view, distinct from the global **Time Range** and stock **Chart Range**.
+_Avoid_: FG range, sentiment period
+
 **Sentiment Rating Ranges**:
 The five canonical 20-point sentiment tiers of the **Fear & Greed Index**: 極度恐懼 (0–19), 恐懼 (20–39), 中性 (40–59), 貪婪 (60–79), and 極度貪婪 (80–100).
 _Avoid_: Emotional level, risk grade
 
 **Historical Lookback Points**:
-The comparative **Fear & Greed Index** checkpoints for previous trading day (昨天), one week prior (上週), and one month prior (上月), resolved by calendar-day lookup on the trading-day series.
+The comparative **Fear & Greed Index** checkpoints for previous trading day (昨天), one week prior (上週), and one month prior (上月), sourced directly from upstream index checkpoints or resolved by calendar-day lookup on the trading-day series when falling back to historical CSV data.
 _Avoid_: Past scores, previous close for 7d/30d
 
 **Index Percentile**:

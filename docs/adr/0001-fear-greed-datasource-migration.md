@@ -3,7 +3,7 @@
 The previous data source (`feargreedmeter.com` Next.js endpoint) broke because hardcoded Next.js `buildId` hashes invalidated upon redeployment, causing HTTP 404s, while official CNN endpoints block direct automated requests via WAF bot detection. We decided to migrate to `whit3rabbit/fear-greed-data`'s `datasets/cnn_fear_greed.csv`, proxied through `/api/feargreed` with a client-side direct fallback. This provides lightweight (51 KB), stable, daily post-market updated sentiment data without fragile deployment hashes.
 
 ## Status
-Accepted
+Superseded by [0004-fear-greed-next-data-primary-source.md](./0004-fear-greed-next-data-primary-source.md)
 
 ## Considered Options
 - **Direct CNN Dataviz API (`production.dataviz.cnn.io`)**: Rejected because Akamai/Cloudflare WAF returns 403/418 policy blocks without dynamic browser tokens.

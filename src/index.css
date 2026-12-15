@@ -35,13 +35,19 @@
     background: #6b7280;
 }
 
-/* Body fixed to prevent pull-to-refresh on mobile and general scroll */
+/* Prevent pull-to-refresh on mobile browsers and lock root viewport to dynamic height */
+html,
 body {
     overscroll-behavior: none;
-    position: fixed;
+    overflow: hidden;
     width: 100%;
     height: 100%;
-    overflow: hidden;
+    height: 100dvh;
+}
+
+body {
+    position: fixed;
+    inset: 0;
 }
 
 /* Hide scrollbar for horizontal scrolling areas but keep functionality */

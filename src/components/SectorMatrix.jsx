@@ -1,6 +1,7 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { TIME_RANGES } from '../utils/constants.js';
 import { formatPercent, getHeatTileStyle } from '../utils/marketMath.js';
+import { useTableScrollLock } from '../hooks/useTableScrollLock.js';
 
 export const SectorMatrix = ({
     processedSectors,
@@ -11,11 +12,14 @@ export const SectorMatrix = ({
     darkMode,
 }) => {
     const [matrixDir, setMatrixDir] = useState('strong'); // 'strong' | 'weak'
+    const scrollContainerRef = useRef(null);
 
     const matrixSectors = useMemo(
         () => (matrixDir === 'weak' ? [...processedSectors].reverse() : processedSectors),
         [processedSectors, matrixDir]
     );
+
+    useTableScrollLock(scrollContainerRef, { enabled: matrixSectors.length > 0 });
 
     return (
         <div className="flex-1 min-h-0 rounded-2xl bg-white dark:bg-[#121822] border border-gray-200/80 dark:border-white/[0.07] flex flex-col overflow-hidden">
@@ -39,7 +43,7 @@ export const SectorMatrix = ({
                 </div>
             </div>
 
-            <div className="flex-1 overflow-auto">
+            <div ref={scrollContainerRef} className="flex-1 overflow-auto overscroll-none">
                 {matrixSectors.length === 0 ? (
                     <div className="py-16 text-center text-sm text-gray-400">無數據</div>
                 ) : (

@@ -14,6 +14,7 @@ import {
 import { Icons } from './Icons.jsx';
 import { TickerLogo, WeekRangeRing, WeekRange52Gauge } from './Widgets.jsx';
 import { StockChart, ChartRangeSwitcher } from './StockChart.jsx';
+import { useBottomSheetDismiss } from '../hooks/useBottomSheetDismiss.js';
 
 const StockInfoGrid31 = ({ detail, loading, className = '' }) => {
     const market = detail?.counter_id?.includes('/HK/') ? 'HK' : 'US';
@@ -148,7 +149,10 @@ export const StockDetailModal = ({
     const [activeMobileSection, setActiveMobileSection] = useState('chart'); // 'chart' | 'key' | 'info'
     const [mobilePeersOpen, setMobilePeersOpen] = useState(false);
 
+    const sheetRef = useRef(null);
+    const backdropRef = useRef(null);
     const mobileScrollRef = useRef(null);
+    const mobilePeersScrollRef = useRef(null);
     const chartSectionRef = useRef(null);
     const keySectionRef = useRef(null);
     const infoSectionRef = useRef(null);
@@ -279,6 +283,14 @@ export const StockDetailModal = ({
             : [];
     }, [hasSector, industry, processedSectors, timeRangeIdx]);
 
+    const { isHandlePressed } = useBottomSheetDismiss({
+        enabled: Boolean(stock),
+        sheetRef,
+        backdropRef,
+        getScrollElement: () => (mobilePeersOpen ? mobilePeersScrollRef.current : mobileScrollRef.current),
+        onClose,
+    });
+
     if (!stock) return null;
 
     const sym = stock.symbol || stock.code;
@@ -356,50 +368,65 @@ export const StockDetailModal = ({
 
     return (
         <div
-            className="fixed inset-0 z-[85] flex items-end lg:items-center justify-center lg:p-6 bg-black/65 backdrop-blur-xs"
+            ref={backdropRef}
+            className="fixed inset-0 z-[85] h-[100dvh] flex items-end lg:items-center justify-center pt-[max(env(safe-area-inset-top),16px)] lg:p-6 bg-black/65 backdrop-blur-xs overscroll-none"
             onClick={onClose}
             role="dialog"
             aria-modal="true"
             aria-label={`${displaySym} 個股詳情`}
         >
             <div
+                ref={sheetRef}
                 onClick={(e) => e.stopPropagation()}
-                className="w-full h-[88vh] lg:w-[92vw] lg:max-w-[1140px] lg:h-[85vh] lg:max-h-[820px] rounded-t-2xl lg:rounded-2xl bg-white dark:bg-[#11161F] border-t lg:border border-gray-200 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden"
+                className="w-full h-[88dvh] max-h-full lg:w-[92vw] lg:max-w-[1140px] lg:h-[85dvh] lg:max-h-[820px] rounded-t-2xl lg:rounded-2xl bg-white dark:bg-[#11161F] border-t lg:border border-gray-200 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden"
             >
-                <div className="lg:hidden flex justify-center pt-2 pb-0.5 flex-shrink-0">
-                    <div className="w-10 h-1 rounded-full bg-gray-300 dark:bg-gray-700" />
+                <div
+                    data-sheet-drag-handle="true"
+                    data-sheet-handle-bar="true"
+                    className="lg:hidden flex justify-center py-2.5 flex-shrink-0 touch-none select-none cursor-grab active:cursor-grabbing"
+                >
+                    <div
+                        className={`h-1 rounded-full transition-all duration-150 ${isHandlePressed
+                            ? 'w-12 bg-gray-400 dark:bg-gray-500'
+                            : 'w-10 bg-gray-300 dark:bg-gray-700'
+                            }`}
+                    />
                 </div>
 
                 {/* 頂部報價與板塊列 */}
-                <div className="px-4 sm:px-6 py-3 border-b border-gray-200 dark:border-white/[0.08] flex-shrink-0 space-y-2.5">
-                    <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                            <TickerLogo counterId={stock.counter_id} symbol={sym} size={40} />
+                <div
+                    data-sheet-drag-handle="true"
+                    className="px-3.5 sm:px-6 pt-0.5 pb-2.5 sm:py-3 border-b border-gray-200 dark:border-white/[0.08] flex-shrink-0 space-y-2.5"
+                >
+                    <div className="flex items-center justify-between gap-2 sm:gap-3 min-w-0">
+                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                            <TickerLogo counterId={stock.counter_id} symbol={sym} size={38} />
                             <div className="min-w-0">
                                 <div className="flex items-center gap-2">
                                     <h2 className="font-bold text-base sm:text-lg text-gray-900 dark:text-white truncate">{stock.name}</h2>
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-gray-500 dark:text-gray-300 font-mono-num">
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/10 text-gray-500 dark:text-gray-300 font-mono-num flex-shrink-0">
                                         {market}
                                     </span>
                                 </div>
-                                <div className="text-xs font-mono-num text-gray-500 dark:text-gray-400">{displaySym}</div>
+                                <div className="text-xs font-mono-num text-gray-500 dark:text-gray-400 truncate">{displaySym}</div>
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-3 sm:gap-5 flex-shrink-0">
+                        <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
                             <div className={`text-right font-mono-num ${isUp ? 'text-quote-up' : 'text-quote-down'}`}>
-                                <div className="text-xl sm:text-2xl font-extrabold leading-none flex items-center justify-end gap-1">
+                                <div className="text-lg sm:text-2xl font-extrabold leading-none flex items-center justify-end gap-1 whitespace-nowrap">
                                     {formatNumber(price)}
                                     <span className="text-sm">{isUp ? '↑' : '↓'}</span>
                                 </div>
-                                <div className="text-xs font-bold mt-1">
+                                <div className="text-[11px] sm:text-xs font-bold mt-1 whitespace-nowrap">
                                     {changeAmount > 0 ? '+' : ''}{formatNumber(changeAmount)} ({formatPercent(changePercent)})
                                 </div>
                             </div>
 
                             <button
+                                type="button"
                                 onClick={onClose}
-                                className="p-2 rounded-xl bg-gray-100 dark:bg-white/[0.06] hover:bg-gray-200 dark:hover:bg-white/[0.12] text-gray-500 dark:text-gray-300 transition-colors"
+                                className="p-2 rounded-xl bg-gray-100 dark:bg-white/[0.06] hover:bg-gray-200 dark:hover:bg-white/[0.12] text-gray-500 dark:text-gray-300 transition-colors flex-shrink-0"
                                 title="關閉 (Esc)"
                                 aria-label="關閉視窗"
                             >
@@ -576,7 +603,7 @@ export const StockDetailModal = ({
                         )}
                     </div>
 
-                    <div ref={mobileScrollRef} className="flex-1 overflow-y-auto p-4 space-y-6">
+                    <div ref={mobileScrollRef} className="flex-1 overflow-y-auto overscroll-y-contain p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-6">
                         <section id="d-section-chart" ref={chartSectionRef} className="space-y-3 scroll-mt-3">
                             <div className="rounded-2xl border border-gray-200 dark:border-white/[0.07] bg-gray-50/50 dark:bg-[#0B0F16] p-2">
                                 <StockChart
@@ -641,7 +668,7 @@ export const StockDetailModal = ({
                                     ← 返回個股資料
                                 </button>
                             </div>
-                            <div className="flex-1 overflow-y-auto p-3">
+                            <div ref={mobilePeersScrollRef} className="flex-1 overflow-y-auto overscroll-y-contain p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
                                 {renderPeersList(true)}
                             </div>
                         </div>

@@ -9,7 +9,7 @@ test('rejects non-GET methods on /api/lbkrs and /api/feargreed with 405 Allow: G
 
     const paths = [
         '/api/lbkrs/api/forward/newmarket/revision/rank/pc/list',
-        '/api/feargreed/datasets/cnn_fear_greed.csv',
+        '/api/feargreed/fear-and-greed-index',
     ];
 
     for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) {
@@ -78,7 +78,11 @@ test('enforces same-origin on /api/* and rejects missing/mismatched/malformed or
 });
 
 test('enforces exact pathname allowlist for /api/lbkrs, /api/feargreed, and returns 404 for unknown /api/*', async () => {
-    const handler = createFetchHandler(async () => new Response('ok', { status: 200 }));
+    const validNextHtml = '<html><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"data":{"fgiData":{"fgi":[{"date":"2026-12-15","now":24}]}}}}}</script></html>';
+    const handler = createFetchHandler(async (targetUrl) => {
+        const body = String(targetUrl).includes('feargreedmeter.com') ? validNextHtml : 'ok';
+        return new Response(body, { status: 200 });
+    });
     const headers = { 'Sec-Fetch-Site': 'same-origin' };
 
     const allowedPaths = [
@@ -87,7 +91,7 @@ test('enforces exact pathname allowlist for /api/lbkrs, /api/feargreed, and retu
         '/api/lbkrs/api/forward/v5/quote/stock/timeshares',
         '/api/lbkrs/api/forward/quote/stock/mutitimeshares',
         '/api/lbkrs/api/forward/v3/quote/kline',
-        '/api/feargreed/datasets/cnn_fear_greed.csv',
+        '/api/feargreed/fear-and-greed-index',
     ];
 
     for (const path of allowedPaths) {
@@ -101,8 +105,9 @@ test('enforces exact pathname allowlist for /api/lbkrs, /api/feargreed, and retu
         '/api/lbkrs/api/forward/v3/quote/kline/extra',
         '/api/lbkrs/api/v1/user/login',
         '/api/feargreed',
+        '/api/feargreed/datasets/cnn_fear_greed.csv',
         '/api/feargreed/datasets/other.csv',
-        '/api/feargreed/datasets/cnn_fear_greed.csv/extra',
+        '/api/feargreed/fear-and-greed-index/extra',
     ];
 
     for (const path of forbiddenPaths) {
@@ -171,17 +176,35 @@ test('proxies /api/lbkrs with full query string, strips sensitive headers, and r
     assert.deepEqual(await res.json(), { code: 0, data: { ok: true } });
 });
 
-test('proxies /api/feargreed without query string, caches 1h on 200, and sets no-store on upstream error', async () => {
+test('proxies /api/feargreed, extracts slim __NEXT_DATA__ JSON, caches 1h on 200, and returns no-store 502 on invalid HTML or 503 on upstream error', async () => {
     let capturedUrl = null;
     let capturedInit = null;
     let nextStatus = 200;
+    const validHtml = `<!doctype html><html><head></head><body><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+        buildId: 'test-build-id',
+        props: {
+            pageProps: {
+                data: {
+                    fgiData: {
+                        last_update: '2026-12-15T11:50:46',
+                        fgi_crypto: [{ value: '5', timestamp: '1797292800' }],
+                        fgi: [
+                            { date: '2026-12-15', now: 24, previous_close: 0, one_week_ago: 29, one_month_ago: 37, one_year_ago: 49 },
+                            { date: '2026-12-14', now: 25, previous_close: 24, one_week_ago: 31, one_month_ago: 37, one_year_ago: 39 },
+                        ],
+                    },
+                },
+            },
+        },
+    })}</script></body></html>`;
+    let nextBody = validHtml;
 
     const handler = createFetchHandler(async (targetUrl, init) => {
         capturedUrl = targetUrl;
         capturedInit = init;
-        return new Response(nextStatus === 200 ? 'date,fear greed\n2026-12-12,55,neutral' : 'error', {
+        return new Response(nextBody, {
             status: nextStatus,
-            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
         });
     });
 
@@ -192,16 +215,13 @@ test('proxies /api/feargreed without query string, caches 1h on 200, and sets no
     };
 
     const okRes = await handler(
-        new Request('https://topstock.kkh.qzz.io/api/feargreed/datasets/cnn_fear_greed.csv?bust=123', {
+        new Request('https://topstock.kkh.qzz.io/api/feargreed/fear-and-greed-index?bust=123', {
             headers: reqHeaders,
         }),
         {},
     );
 
-    assert.equal(
-        capturedUrl,
-        'https://raw.githubusercontent.com/whit3rabbit/fear-greed-data/refs/heads/main/datasets/cnn_fear_greed.csv',
-    );
+    assert.equal(capturedUrl, 'https://feargreedmeter.com/fear-and-greed-index');
     assert.equal(capturedInit?.method, 'GET');
     assert.deepEqual(capturedInit?.cf, {
         cacheEverything: true,
@@ -209,16 +229,40 @@ test('proxies /api/feargreed without query string, caches 1h on 200, and sets no
     });
 
     const forwardedHeaders = new Headers(capturedInit?.headers);
+    assert.equal(forwardedHeaders.get('Accept'), 'text/html, application/xhtml+xml, */*');
     assert.equal(forwardedHeaders.get('Cookie'), null);
     assert.equal(forwardedHeaders.get('Accept-Language'), null);
 
     assert.equal(okRes.status, 200);
+    assert.equal(okRes.headers.get('Content-Type'), 'application/json; charset=utf-8');
     assert.equal(okRes.headers.get('Cache-Control'), 'public, max-age=3600');
     assert.equal(okRes.headers.get('X-Content-Type-Options'), 'nosniff');
 
+    const payload = await okRes.json();
+    assert.equal(payload.last_update, '2026-12-15T11:50:46');
+    assert.equal('fgi_crypto' in payload, false);
+    assert.deepEqual(payload.fgi, [
+        { date: '2026-12-14', now: 25 },
+        { date: '2026-12-15', now: 24, previous_close: 0, one_week_ago: 29, one_month_ago: 37 },
+    ]);
+
+    // 上游回傳 200 但缺 __NEXT_DATA__ 或 fgi 為空時應回 502 no-store，避免壞頁面被快取
+    for (const badHtml of ['<html><body>Just a moment...</body></html>', '<html><script id="__NEXT_DATA__">{"props":{"pageProps":{"data":{"fgiData":{"fgi":[]}}}}}</script></html>']) {
+        nextStatus = 200;
+        nextBody = badHtml;
+        const badRes = await handler(
+            new Request('https://topstock.kkh.qzz.io/api/feargreed/fear-and-greed-index', { headers: reqHeaders }),
+            {},
+        );
+        assert.equal(badRes.status, 502);
+        assert.equal(badRes.headers.get('Cache-Control'), 'no-store');
+        assert.equal(badRes.headers.get('X-Content-Type-Options'), 'nosniff');
+    }
+
     nextStatus = 503;
+    nextBody = 'error';
     const errRes = await handler(
-        new Request('https://topstock.kkh.qzz.io/api/feargreed/datasets/cnn_fear_greed.csv', {
+        new Request('https://topstock.kkh.qzz.io/api/feargreed/fear-and-greed-index', {
             headers: reqHeaders,
         }),
         {},
@@ -236,7 +280,7 @@ test('returns 502 no-store when upstream fetch throws', async () => {
     const headers = { 'Sec-Fetch-Site': 'same-origin' };
     for (const path of [
         '/api/lbkrs/api/forward/v3/quote/stock/detail?counter_id=US/AAPL',
-        '/api/feargreed/datasets/cnn_fear_greed.csv',
+        '/api/feargreed/fear-and-greed-index',
     ]) {
         const res = await handler(new Request(`https://topstock.kkh.qzz.io${path}`, { headers }), {});
         assert.equal(res.status, 502);

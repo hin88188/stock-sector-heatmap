@@ -7,6 +7,8 @@ import {
     IND_IDX,
     API,
     DETAIL_API,
+    FG_LOOKBACK_RANGES,
+    DEFAULT_FG_RANGE,
 } from './utils/constants.js';
 import {
     getCacheKey,
@@ -93,6 +95,10 @@ const App = () => {
     const [mobileCompactTable, setMobileCompactTable] = useState(() => (
         localStorage.getItem('mobileCompactTable') === 'true'
     ));
+    const [fgRange, setFgRange] = useState(() => {
+        const saved = localStorage.getItem('fgRange');
+        return FG_LOOKBACK_RANGES.some((r) => r.id === saved) ? saved : DEFAULT_FG_RANGE;
+    });
 
     // === 資料與互動狀態 ===
     const [loading, setLoading] = useState(false);
@@ -161,6 +167,7 @@ const App = () => {
     useEffect(() => { localStorage.setItem('cardsOpen', String(cardsOpen)); }, [cardsOpen]);
     useEffect(() => { localStorage.setItem('sidebarCollapsed', String(sidebarCollapsed)); }, [sidebarCollapsed]);
     useEffect(() => { localStorage.setItem('mobileCompactTable', String(mobileCompactTable)); }, [mobileCompactTable]);
+    useEffect(() => { localStorage.setItem('fgRange', fgRange); }, [fgRange]);
 
     // ⌘K / Ctrl+K 快捷搜尋
     useEffect(() => {
@@ -363,6 +370,7 @@ const App = () => {
         setCardsOpen(true);
         setSidebarCollapsed(false);
         setMobileCompactTable(false);
+        setFgRange(DEFAULT_FG_RANGE);
         setSelectedSector(null);
         setSelectedStock(null);
 
@@ -772,7 +780,7 @@ const App = () => {
                             </div>
                         </div>
                     )}
-                    <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto px-2.5 sm:px-4 pt-2.5 pb-[96px] lg:pb-4 space-y-3">
+                    <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto overscroll-y-contain px-2.5 sm:px-4 pt-2.5 pb-[96px] lg:pb-4 space-y-3">
                         {loading && rawData.length === 0 ? (
                             viewMode === 'turnover' ? <TurnoverTableSkeleton /> : <MatrixSkeleton />
                         ) : viewMode === 'turnover' ? (
@@ -882,6 +890,8 @@ const App = () => {
                 onClose={() => setFearGreedModalOpen(false)}
                 data={fearGreedData}
                 darkMode={darkMode}
+                fgRange={fgRange}
+                setFgRange={setFgRange}
             />
 
             <MarketBreadthModal
