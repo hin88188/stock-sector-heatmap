@@ -1,4 +1,4 @@
-import { TIME_RANGES, IND_IDX, FG_RANGES } from './constants.js';
+import { TIME_RANGES, FG_RANGES } from './constants.js';
 
 export const formatPercent = (raw) => {
     if (raw === undefined || raw === null || raw === '-') return '-';
@@ -26,18 +26,36 @@ export const formatLargeNumber = (num) => {
     return parsed.toFixed(2);
 };
 
-// 純顯示格式化港股 5 位數補零代碼（不動底層 symbol/code/counter_id）
+// 純顯示格式化港股 5 位數補零代碼（不動底層 symbol/counterId）
 export const formatDisplaySymbol = (stockOrSymbol, market) => {
     const isObj = stockOrSymbol !== null && typeof stockOrSymbol === 'object';
+    if (isObj && !market && stockOrSymbol.displaySymbol) {
+        return String(stockOrSymbol.displaySymbol);
+    }
     const raw = isObj
         ? String(stockOrSymbol.symbol || stockOrSymbol.code || '').trim()
         : String(stockOrSymbol ?? '').trim();
     if (!raw) return '';
-    const resolvedMarket = market || (isObj && stockOrSymbol.counter_id?.includes('/HK/') ? 'HK' : undefined);
+    const resolvedMarket = market || (
+        isObj
+            ? (stockOrSymbol.market || ((stockOrSymbol.counterId || stockOrSymbol.counter_id)?.includes('/HK/') ? 'HK' : undefined))
+            : undefined
+    );
     if (resolvedMarket === 'HK' && /^\d+$/.test(raw) && raw.length < 5) {
         return raw.padStart(5, '0');
     }
     return raw;
+};
+
+/**
+ * 計算現價在 52 週高低點間的位置百分比（0–100；平盤 yearHigh === yearLow 回傳 0；缺值回傳 null）
+ */
+export const compute52WeekPosition = (price, yearLow, yearHigh) => {
+    if (!Number.isFinite(price) || !Number.isFinite(yearLow) || !Number.isFinite(yearHigh)) {
+        return null;
+    }
+    if (yearHigh === yearLow) return 0;
+    return Math.max(0, Math.min(100, Math.round(((price - yearLow) / (yearHigh - yearLow)) * 100)));
 };
 
 export const formatCode = (counterId) => {
@@ -132,40 +150,40 @@ export const getTickerColor = (symbol = '') => {
     return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length];
 };
 
-export const getStockId = (stock) => stock?.counter_id || stock?.code || stock?.symbol || '';
+const getStockId = (stock) => stock?.id || stock?.counterId || stock?.counter_id || stock?.code || stock?.symbol || '';
 
 // 計算各板塊市值加權平均漲跌幅
-export const computeProcessedSectors = (rawData, timeRangeKey) => {
-    if (!rawData?.length) return [];
+const computeProcessedSectors = (stocks, timeRangeKey) => {
+    if (!stocks?.length) return [];
     const groups = {};
 
-    rawData.forEach((stock) => {
-        const industry = stock.indicators?.[IND_IDX.INDUSTRY];
-        if (!industry || industry === '-') return;
+    stocks.forEach((stock) => {
+        const sectorName = stock?.sector;
+        if (!sectorName) return;
 
-        if (!groups[industry]) {
-            groups[industry] = {
-                name: industry,
+        if (!groups[sectorName]) {
+            groups[sectorName] = {
+                name: sectorName,
                 stocks: [],
                 weightedChgs: {},
                 totalMcap: 0,
                 totalTurnover: 0,
             };
-            TIME_RANGES.forEach((r) => { groups[industry].weightedChgs[r.key] = 0; });
+            TIME_RANGES.forEach((r) => { groups[sectorName].weightedChgs[r.key] = 0; });
         }
 
-        const mcap = parseFloat(stock.indicators[IND_IDX.MCAP]);
-        const bal = parseFloat(stock.indicators[IND_IDX.BALANCE]) || 0;
-        if (isNaN(mcap) || mcap <= 0) return;
+        const mcap = stock.marketCap;
+        if (typeof mcap !== 'number' || !Number.isFinite(mcap) || mcap <= 0) return;
+        const bal = Number.isFinite(stock.turnover) ? stock.turnover : 0;
 
-        groups[industry].stocks.push(stock);
-        groups[industry].totalMcap += mcap;
-        groups[industry].totalTurnover += bal;
+        groups[sectorName].stocks.push(stock);
+        groups[sectorName].totalMcap += mcap;
+        groups[sectorName].totalTurnover += bal;
 
         TIME_RANGES.forEach((r) => {
-            const val = parseFloat(stock.indicators[r.idx]);
-            if (!isNaN(val)) {
-                groups[industry].weightedChgs[r.key] += val * mcap;
+            const val = stock.returns?.[r.key];
+            if (typeof val === 'number' && Number.isFinite(val)) {
+                groups[sectorName].weightedChgs[r.key] += val * mcap;
             }
         });
     });
@@ -184,7 +202,7 @@ export const computeProcessedSectors = (rawData, timeRangeKey) => {
                 totalMcap: group.totalMcap,
                 totalTurnover: group.totalTurnover,
                 topStocks: [...group.stocks]
-                    .sort((a, b) => (parseFloat(b.indicators[IND_IDX.MCAP]) || 0) - (parseFloat(a.indicators[IND_IDX.MCAP]) || 0))
+                    .sort((a, b) => (b.marketCap ?? 0) - (a.marketCap ?? 0))
                     .slice(0, 3),
             };
         })
@@ -192,16 +210,16 @@ export const computeProcessedSectors = (rawData, timeRangeKey) => {
 };
 
 // 計算市場寬度與 9 級距分佈（嚴格互斥：跌 0~3、平 4、漲 5~8，total = up + flat + down）
-export const computeBreadthStats = (rawData, timeRangeIdx) => {
+const computeBreadthStats = (stocks, timeRangeKey) => {
     const THRESHOLDS = { FLAT: 0.01, LEVEL_3: 3, LEVEL_5: 5, LEVEL_7: 7 };
     let up = 0;
     let down = 0;
     let flat = 0;
     const distribution = new Array(9).fill(0);
 
-    (rawData || []).forEach((stock) => {
-        const val = parseFloat(stock.indicators?.[timeRangeIdx]);
-        if (isNaN(val)) return;
+    (stocks || []).forEach((stock) => {
+        const val = stock?.returns?.[timeRangeKey];
+        if (typeof val !== 'number' || !Number.isFinite(val)) return;
         const pct = val * 100;
         const absPct = Math.abs(pct);
 
@@ -300,42 +318,65 @@ export const computeTreemapLayout = (items, width = 100, height = 100) => {
 };
 
 // 固定成交額原始排名對照表
-export const computeTurnoverRankMap = (stocks) => {
+const computeTurnoverRankMap = (stocks) => {
     const ranked = [...(stocks || [])].sort((a, b) => {
-        const ba = parseFloat(a.indicators?.[IND_IDX.BALANCE]);
-        const bb = parseFloat(b.indicators?.[IND_IDX.BALANCE]);
-        return (isNaN(bb) ? -Infinity : bb) - (isNaN(ba) ? -Infinity : ba);
+        const ba = typeof a?.turnover === 'number' && Number.isFinite(a.turnover) ? a.turnover : -Infinity;
+        const bb = typeof b?.turnover === 'number' && Number.isFinite(b.turnover) ? b.turnover : -Infinity;
+        return bb - ba;
     });
     const map = new Map();
     ranked.forEach((s, i) => map.set(getStockId(s), i + 1));
     return map;
 };
 
-// 成交排行三態排序（安全處理 IND_IDX.PRICE === 0、空值沉底、PE 正數低估值優先）
-export const sortStocksList = (stocks, tableSort, timeRangeIdx, sectorAvgChanges, turnoverRankMap) => {
-    const activeKey = tableSort?.key !== null && tableSort?.key !== undefined ? tableSort.key : IND_IDX.BALANCE;
-    const activeDir = tableSort?.key !== null && tableSort?.key !== undefined ? tableSort.dir : 'desc';
+/**
+ * 單一市場快照（Market Snapshot）：一次產出板塊排行、板塊查表、市場寬度與成交額基準排名
+ */
+export const buildMarketSnapshot = (stocks, timeRangeKey = '1D') => {
+    const sectors = computeProcessedSectors(stocks, timeRangeKey);
+    const sectorByName = new Map();
+    sectors.forEach((s) => sectorByName.set(s.name, s));
+    const maxAbsSectorChange = sectors.length
+        ? Math.max(0.005, ...sectors.map((s) => Math.abs(s.avgChange)))
+        : 0.01;
+
+    return {
+        timeRangeKey,
+        sectors,
+        sectorByName,
+        maxAbsSectorChange,
+        breadth: computeBreadthStats(stocks, timeRangeKey),
+        turnoverRankMap: computeTurnoverRankMap(stocks),
+    };
+};
+
+// 成交排行三態排序（安全處理 0 值、空值沉底、PE 正數低估值優先）
+export const sortStocksList = (stocks, tableSort, timeRangeKey, sectorByName, turnoverRankMap) => {
+    const activeKey = tableSort?.key !== null && tableSort?.key !== undefined && tableSort?.key !== ''
+        ? tableSort.key
+        : 'turnover';
+    const activeDir = tableSort?.key !== null && tableSort?.key !== undefined && tableSort?.key !== ''
+        ? tableSort.dir
+        : 'desc';
 
     const getNumericValue = (stock, key) => {
         if (key === 'change') {
-            const v = parseFloat(stock.indicators?.[timeRangeIdx]);
-            return isNaN(v) ? null : v;
+            const v = stock?.returns?.[timeRangeKey];
+            return typeof v === 'number' && Number.isFinite(v) ? v : null;
         }
         if (key === 'rs') {
-            const ind = stock.indicators?.[IND_IDX.INDUSTRY];
-            if (!ind || ind === '-') return null;
-            const chg = parseFloat(stock.indicators?.[timeRangeIdx]);
-            if (isNaN(chg)) return null;
-            return chg - (sectorAvgChanges?.[ind] ?? 0);
+            if (!stock?.sector) return null;
+            const chg = stock?.returns?.[timeRangeKey];
+            if (typeof chg !== 'number' || !Number.isFinite(chg)) return null;
+            return chg - (sectorByName?.get(stock.sector)?.avgChange ?? 0);
         }
         if (key === 'sector') {
-            const ind = stock.indicators?.[IND_IDX.INDUSTRY];
-            if (!ind || ind === '-') return null;
-            const secVal = sectorAvgChanges?.[ind];
-            return typeof secVal === 'number' && !isNaN(secVal) ? secVal : null;
+            if (!stock?.sector) return null;
+            const secVal = sectorByName?.get(stock.sector)?.avgChange;
+            return typeof secVal === 'number' && Number.isFinite(secVal) ? secVal : null;
         }
-        const v = parseFloat(stock.indicators?.[key]);
-        return isNaN(v) ? null : v;
+        const v = stock?.[key];
+        return typeof v === 'number' && Number.isFinite(v) ? v : null;
     };
 
     return [...(stocks || [])].sort((a, b) => {
@@ -355,7 +396,7 @@ export const sortStocksList = (stocks, tableSort, timeRangeIdx, sectorAvgChanges
         if (va === null) return 1;
         if (vb === null) return -1;
 
-        if (activeKey === IND_IDX.PB && activeDir === 'asc') {
+        if (activeKey === 'peTtm' && activeDir === 'asc') {
             const aPos = va > 0;
             const bPos = vb > 0;
             if (aPos !== bPos) return aPos ? -1 : 1;
@@ -404,11 +445,12 @@ export const searchStocksList = ({
     const scored = [];
     for (let i = 0; i < pool.length; i++) {
         const s = pool[i];
-        const sym = String(s?.symbol || s?.code || '').trim().toLowerCase();
-        const displaySym = formatDisplaySymbol(s, s._market).toLowerCase();
+        const sym = String(s?.symbol || '').trim().toLowerCase();
+        const displaySym = String(s?.displaySymbol || formatDisplaySymbol(s, s._market)).trim().toLowerCase();
         const name = String(s?.name || '').trim().toLowerCase();
-        const ind = String(s?.indicators?.[IND_IDX.INDUSTRY] || '').trim().toLowerCase();
-        const codeFull = s?.counter_id ? formatCode(s.counter_id).toLowerCase() : '';
+        const sec = String(s?.sector || '').trim().toLowerCase();
+        const cid = s?.counterId || s?.counter_id || '';
+        const codeFull = cid ? formatCode(cid).toLowerCase() : '';
 
         const symDigits = /^\d+$/.test(sym);
         const symNoZero = symDigits ? (sym.replace(/^0+/, '') || '0') : '';
@@ -435,7 +477,7 @@ export const searchStocksList = ({
             score = 300;
         } else if (name.includes(q)) {
             score = 200;
-        } else if (ind && ind !== '-' && ind.includes(q)) {
+        } else if (sec && sec.includes(q)) {
             score = 100;
         }
 

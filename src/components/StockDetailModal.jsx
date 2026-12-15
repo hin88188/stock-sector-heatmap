@@ -1,15 +1,14 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { API, CHART_APIS, KLINE_SLICE_MAP, DETAIL_API, IND_IDX } from '../utils/constants.js';
+import { API, CHART_APIS, KLINE_SLICE_MAP, DETAIL_API } from '../utils/constants.js';
 import { parseChartData, parseDetailData, calcChange } from '../utils/api.js';
 import {
     formatPercent,
     formatNumber,
     formatLargeNumber,
     formatCode,
-    formatDisplaySymbol,
     getVolRateColor,
     getPEColor,
-    getStockId,
+    compute52WeekPosition,
 } from '../utils/marketMath.js';
 import { Icons } from './Icons.jsx';
 import { TickerLogo, WeekRangeRing, WeekRange52Gauge } from './Widgets.jsx';
@@ -127,11 +126,8 @@ const StockInfoGrid31 = ({ detail, loading, className = '' }) => {
 export const StockDetailModal = ({
     stock,
     onClose,
-    sectorData,
-    sectorAvgChanges,
-    processedSectors,
-    globalMaxVal,
-    timeRangeIdx,
+    marketSnapshot,
+    timeRangeKey,
     language,
     darkMode,
     colorScheme,
@@ -180,7 +176,7 @@ export const StockDetailModal = ({
 
         const fetchDetail = async () => {
             try {
-                const json = await fetchWithProxy(`${DETAIL_API(stock.counter_id)}&locale=${language}`);
+                const json = await fetchWithProxy(`${DETAIL_API(stock.counterId)}&locale=${language}`);
                 if (!controller.signal.aborted) {
                     setDetailData(parseDetailData(json.data));
                 }
@@ -196,9 +192,9 @@ export const StockDetailModal = ({
         const fetchCharts = async () => {
             try {
                 const [res1D, res5D, resKline] = await Promise.allSettled([
-                    fetchWithProxy(CHART_APIS['1D'](stock.counter_id)),
-                    fetchWithProxy(CHART_APIS['5D'](stock.counter_id)),
-                    fetchWithProxy(CHART_APIS.KLINE(stock.counter_id)),
+                    fetchWithProxy(CHART_APIS['1D'](stock.counterId)),
+                    fetchWithProxy(CHART_APIS['5D'](stock.counterId)),
+                    fetchWithProxy(CHART_APIS.KLINE(stock.counterId)),
                 ]);
                 if (controller.signal.aborted) return;
 
@@ -271,17 +267,17 @@ export const StockDetailModal = ({
         return () => observer.disconnect();
     }, [stock, mobilePeersOpen]);
 
-    const industry = stock?.indicators?.[IND_IDX.INDUSTRY];
-    const hasSector = Boolean(industry && industry !== '-');
-    const sectorChange = hasSector ? (sectorAvgChanges?.[industry] ?? 0) : 0;
+    const sectorName = stock?.sector;
+    const hasSector = Boolean(sectorName);
+    const sectorObj = hasSector ? marketSnapshot?.sectorByName?.get(sectorName) ?? null : null;
+    const sectorChange = sectorObj?.avgChange ?? 0;
 
     const sectorStocks = useMemo(() => {
-        if (!hasSector || !processedSectors) return [];
-        const sec = processedSectors.find((s) => s.name === industry);
-        return sec
-            ? [...sec.stocks].sort((a, b) => (parseFloat(b.indicators?.[timeRangeIdx]) || 0) - (parseFloat(a.indicators?.[timeRangeIdx]) || 0))
-            : [];
-    }, [hasSector, industry, processedSectors, timeRangeIdx]);
+        if (!sectorObj) return [];
+        return [...sectorObj.stocks].sort(
+            (a, b) => (b.returns?.[timeRangeKey] ?? 0) - (a.returns?.[timeRangeKey] ?? 0)
+        );
+    }, [sectorObj, timeRangeKey]);
 
     const { isHandlePressed } = useBottomSheetDismiss({
         enabled: Boolean(stock),
@@ -293,46 +289,41 @@ export const StockDetailModal = ({
 
     if (!stock) return null;
 
-    const sym = stock.symbol || stock.code;
-    const market = stock.counter_id?.includes('/HK/') ? 'HK' : 'US';
-    const displaySym = formatDisplaySymbol(stock, market);
-    const price = parseFloat(stock.indicators?.[IND_IDX.PRICE]);
-    const changePercent = parseFloat(stock.indicators?.[IND_IDX.CHG_1D]) || 0;
-    const changeAmount = parseFloat(stock.indicators?.[IND_IDX.CHANGE]) || 0;
+    const sym = stock.symbol;
+    const market = stock.market;
+    const displaySym = stock.displaySymbol;
+    const price = stock.price;
+    const changePercent = stock.returns?.['1D'] ?? 0;
+    const changeAmount = stock.changeAmount ?? 0;
     const isUp = changePercent >= 0;
 
-    const stockRangeChg = parseFloat(stock.indicators?.[timeRangeIdx]) || 0;
+    const stockRangeChg = stock.returns?.[timeRangeKey] ?? 0;
     const rsValue = hasSector ? stockRangeChg - sectorChange : null;
-    const volRate = stock.indicators?.[IND_IDX.VOL_RATE];
-    const peVal = stock.indicators?.[IND_IDX.PB];
+    const volRate = stock.volumeRate;
+    const peVal = stock.peTtm;
+    const globalMaxVal = marketSnapshot?.maxAbsSectorChange ?? 0.01;
     const secBarW = globalMaxVal > 0 ? Math.min(100, (Math.abs(sectorChange) / globalMaxVal) * 100) : 20;
 
-    const cached52 = weekRange52Cache?.get(stock.counter_id);
+    const cached52 = weekRange52Cache?.get(stock.counterId);
     const yHigh = detailData?.year_high ?? cached52?.yearHigh ?? null;
     const yLow = detailData?.year_low ?? cached52?.yearLow ?? null;
     const curPrice = detailData?.last_done ?? price;
-    const pct52 = yHigh != null && yLow != null && curPrice != null && yHigh !== yLow
-        ? Math.max(0, Math.min(100, Math.round(((curPrice - yLow) / (yHigh - yLow)) * 100)))
-        : null;
+    const pct52 = compute52WeekPosition(curPrice, yLow, yHigh);
 
     const activeChart = rangeData[chartRange] || { data: [], baseline: null };
 
     const renderPeersList = (isMobile = false) => (
         <div className="space-y-1.5">
             {sectorStocks.map((peer, idx) => {
-                const chg = parseFloat(peer.indicators?.[timeRangeIdx]) || 0;
-                const peerPrice = parseFloat(peer.indicators?.[IND_IDX.PRICE]);
-                const peerSym = peer.symbol || peer.code;
-                const peerDisplaySym = formatDisplaySymbol(peer, market);
-                const isSelf = getStockId(peer) === getStockId(stock);
-                const c52 = weekRange52Cache?.get(peer.counter_id);
-                const p52 = c52 && c52.yearHigh !== c52.yearLow
-                    ? Math.round(((peerPrice - c52.yearLow) / (c52.yearHigh - c52.yearLow)) * 100)
-                    : null;
+                const chg = peer.returns?.[timeRangeKey] ?? 0;
+                const peerPrice = peer.price;
+                const isSelf = peer.id === stock.id;
+                const c52 = weekRange52Cache?.get(peer.counterId);
+                const p52 = compute52WeekPosition(peerPrice, c52?.yearLow, c52?.yearHigh);
 
                 return (
                     <button
-                        key={getStockId(peer) || idx}
+                        key={peer.id || idx}
                         onClick={() => {
                             onSelectStock(peer);
                             if (isMobile) setMobilePeersOpen(false);
@@ -348,10 +339,10 @@ export const StockDetailModal = ({
                             ) : (
                                 <span className="w-6 text-center text-xs font-mono-num text-gray-400">{idx + 1}</span>
                             )}
-                            <TickerLogo counterId={peer.counter_id} symbol={peerSym} size={26} />
+                            <TickerLogo counterId={peer.counterId} symbol={peer.symbol} size={26} />
                             <div className="min-w-0">
                                 <div className="text-xs font-sans font-bold text-gray-900 dark:text-white truncate">{peer.name}</div>
-                                <div className="text-[0.76rem] font-mono-num text-gray-500 dark:text-gray-400 truncate">{peerDisplaySym}</div>
+                                <div className="text-[0.76rem] font-mono-num text-gray-500 dark:text-gray-400 truncate">{peer.displaySymbol}</div>
                             </div>
                         </div>
                         <div className="text-right font-mono-num flex-shrink-0">
@@ -400,7 +391,7 @@ export const StockDetailModal = ({
                 >
                     <div className="flex items-center justify-between gap-2 sm:gap-3 min-w-0">
                         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                            <TickerLogo counterId={stock.counter_id} symbol={sym} size={38} />
+                            <TickerLogo counterId={stock.counterId} symbol={sym} size={38} />
                             <div className="min-w-0">
                                 <div className="flex items-center gap-2">
                                     <h2 className="font-bold text-base sm:text-lg text-gray-900 dark:text-white truncate">{stock.name}</h2>
@@ -450,9 +441,9 @@ export const StockDetailModal = ({
                                 />
                                 <div className="relative flex items-center gap-2 text-xs">
                                     <span className="font-mono-num text-[10px] px-1.5 py-0.5 rounded bg-gray-200/80 dark:bg-white/10 text-gray-600 dark:text-gray-300">
-                                        {sectorData?.[industry]?.stockCount ?? sectorStocks.length} 檔
+                                        {sectorStocks.length} 檔
                                     </span>
-                                    <span className="font-bold text-gray-800 dark:text-gray-100">{industry}</span>
+                                    <span className="font-bold text-gray-800 dark:text-gray-100">{sectorName}</span>
                                     <span className="hidden sm:inline text-[11px] text-gray-400">· 點擊檢視同板塊成分股</span>
                                 </div>
                                 <span className={`relative font-mono-num text-xs font-bold ${sectorChange >= 0 ? 'text-quote-up' : 'text-quote-down'}`}>
@@ -462,7 +453,7 @@ export const StockDetailModal = ({
 
                             {onOpenSectorPanel && (
                                 <button
-                                    onClick={() => { onOpenSectorPanel(industry); onClose(); }}
+                                    onClick={() => { onOpenSectorPanel(sectorName); onClose(); }}
                                     className="hidden sm:inline-flex px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 whitespace-nowrap"
                                 >
                                     在主畫面開板塊 →
@@ -660,7 +651,7 @@ export const StockDetailModal = ({
                     {mobilePeersOpen && hasSector && (
                         <div className="absolute inset-0 top-[41px] z-20 bg-white dark:bg-[#11161F] flex flex-col">
                             <div className="px-4 py-2 border-b border-gray-100 dark:border-white/[0.06] flex items-center justify-between text-xs">
-                                <span className="font-bold text-gray-700 dark:text-gray-200">{industry} 成分股</span>
+                                <span className="font-bold text-gray-700 dark:text-gray-200">{sectorName} 成分股</span>
                                 <button
                                     onClick={() => setMobilePeersOpen(false)}
                                     className="px-2 py-0.5 rounded bg-gray-100 dark:bg-white/[0.08] text-blue-600 dark:text-blue-400 font-semibold"

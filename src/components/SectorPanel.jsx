@@ -1,13 +1,12 @@
 import { useState, useMemo, useRef } from 'react';
-import { TIME_RANGES, IND_IDX } from '../utils/constants.js';
+import { TIME_RANGES } from '../utils/constants.js';
 import {
     formatPercent,
     formatNumber,
     formatLargeNumber,
-    formatDisplaySymbol,
     getVolRateColor,
     getPEColor,
-    getStockId,
+    compute52WeekPosition,
 } from '../utils/marketMath.js';
 import { Icons } from './Icons.jsx';
 import { TickerLogo, WeekRangeRing } from './Widgets.jsx';
@@ -39,11 +38,11 @@ export const SectorPanel = ({
     const sortedStocks = useMemo(() => {
         if (!activeSectorObj) return [];
         return [...activeSectorObj.stocks].sort((a, b) => {
-            const va = parseFloat(a.indicators?.[timeRange.idx]) || 0;
-            const vb = parseFloat(b.indicators?.[timeRange.idx]) || 0;
+            const va = a.returns?.[timeRange.key] ?? 0;
+            const vb = b.returns?.[timeRange.key] ?? 0;
             return sortDir === 'asc' ? va - vb : vb - va;
         });
-    }, [activeSectorObj, timeRange.idx, sortDir]);
+    }, [activeSectorObj, timeRange.key, sortDir]);
 
     if (!activeSectorObj) return null;
 
@@ -140,21 +139,17 @@ export const SectorPanel = ({
                 className={`flex-1 overflow-y-auto overscroll-y-contain divide-y divide-gray-100 dark:divide-white/[0.05] ${isMobileSheet ? 'pb-[env(safe-area-inset-bottom)]' : ''}`}
             >
                 {sortedStocks.map((s, idx) => {
-                    const chg = parseFloat(s.indicators?.[timeRange.idx]) || 0;
-                    const price = parseFloat(s.indicators?.[IND_IDX.PRICE]);
+                    const chg = s.returns?.[timeRange.key] ?? 0;
+                    const price = s.price;
                     const rs = chg - activeSectorObj.avgChange;
-                    const pe = s.indicators?.[IND_IDX.PB];
-                    const volRate = s.indicators?.[IND_IDX.VOL_RATE];
-                    const sym = s.symbol || s.code;
-                    const displaySym = formatDisplaySymbol(s);
-                    const cached52 = weekRange52Cache?.get(s.counter_id);
-                    const pct52 = cached52 && cached52.yearHigh !== cached52.yearLow
-                        ? Math.round(((price - cached52.yearLow) / (cached52.yearHigh - cached52.yearLow)) * 100)
-                        : null;
+                    const pe = s.peTtm;
+                    const volRate = s.volumeRate;
+                    const cached52 = weekRange52Cache?.get(s.counterId);
+                    const pct52 = compute52WeekPosition(price, cached52?.yearLow, cached52?.yearHigh);
 
                     return (
                         <button
-                            key={getStockId(s) || idx}
+                            key={s.id || idx}
                             onClick={() => onSelectStock(s)}
                             className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-gray-50 dark:hover:bg-white/[0.04] text-left transition-colors"
                         >
@@ -164,10 +159,10 @@ export const SectorPanel = ({
                                 ) : (
                                     <span className="w-6 text-center text-xs font-mono-num text-gray-400">{idx + 1}</span>
                                 )}
-                                <TickerLogo counterId={s.counter_id} symbol={sym} size={26} />
+                                <TickerLogo counterId={s.counterId} symbol={s.symbol} size={26} />
                                 <div className="min-w-0">
                                     <div className="font-sans font-bold text-xs text-gray-900 dark:text-white truncate">{s.name}</div>
-                                    <div className="text-[0.76rem] font-mono-num text-gray-500 dark:text-gray-400 truncate">{displaySym}</div>
+                                    <div className="text-[0.76rem] font-mono-num text-gray-500 dark:text-gray-400 truncate">{s.displaySymbol}</div>
                                     <div className="flex items-center gap-2 text-[10px] font-mono-num text-gray-400 mt-0.5">
                                         <span>量 <b className={getVolRateColor(volRate)}>{formatNumber(volRate)}</b></span>
                                         <span>PE <b className={getPEColor(pe)}>{formatNumber(pe)}</b></span>

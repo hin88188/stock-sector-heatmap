@@ -1,14 +1,12 @@
 import { useState, useEffect, useMemo, useRef, useCallback, memo } from 'react';
-import { MARKETS, IND_IDX } from '../utils/constants.js';
+import { MARKETS } from '../utils/constants.js';
 import {
     formatPercent,
     formatNumber,
     formatLargeNumber,
-    formatDisplaySymbol,
     getVolRateColor,
     getPEColor,
-    getStockId,
-    computeTurnoverRankMap,
+    compute52WeekPosition,
     sortStocksList,
 } from '../utils/marketMath.js';
 import { Icons } from './Icons.jsx';
@@ -18,7 +16,7 @@ import { useSplitTableScroll } from '../hooks/useTableScrollLock.js';
 // 提升至元件外避免虛擬滾動每次更新 scrollTop 時卸載重建欄位標題
 const SortHead = ({ label, sortKey, tableSort, onToggleSort, align = 'right', className = '' }) => {
     const active = tableSort.key === sortKey;
-    const isDefaultTurnover = sortKey === IND_IDX.BALANCE && tableSort.key === null;
+    const isDefaultTurnover = sortKey === 'turnover' && tableSort.key === null;
     return (
         <button
             type="button"
@@ -41,12 +39,12 @@ export const TurnoverTable = memo(({
     stocks,
     market,
     timeRange,
-    sectorAvgChanges,
+    marketSnapshot,
     onSelectStock,
     onSelectSector,
     mobileCompactTable,
     setMobileCompactTable,
-    highlightedStockCode,
+    highlightedStockId,
     fontSizePercent = 100,
     uiScale,
     weekRange52Cache,
@@ -95,11 +93,12 @@ export const TurnoverTable = memo(({
         return () => ro.disconnect();
     }, [stocks.length, mobileCompactTable]);
 
-    const turnoverRankMap = useMemo(() => computeTurnoverRankMap(stocks), [stocks]);
+    const turnoverRankMap = marketSnapshot.turnoverRankMap;
+    const sectorByName = marketSnapshot.sectorByName;
 
     const sortedStocks = useMemo(
-        () => sortStocksList(stocks, tableSort, timeRange.idx, sectorAvgChanges, turnoverRankMap),
-        [stocks, tableSort, timeRange.idx, sectorAvgChanges, turnoverRankMap]
+        () => sortStocksList(stocks, tableSort, timeRange.key, sectorByName, turnoverRankMap),
+        [stocks, tableSort, timeRange.key, sectorByName, turnoverRankMap]
     );
 
     const isCompactLayout = mobileCompactTable && containerWidth < 640;
@@ -131,11 +130,11 @@ export const TurnoverTable = memo(({
 
     const toggleSort = useCallback((key) => {
         setTableSort((prev) => {
-            if (key === IND_IDX.BALANCE) {
-                if (prev.key === IND_IDX.BALANCE && prev.dir === 'asc') {
+            if (key === 'turnover') {
+                if (prev.key === 'turnover' && prev.dir === 'asc') {
                     return { key: null, dir: null };
                 }
-                return { key: IND_IDX.BALANCE, dir: 'asc' };
+                return { key: 'turnover', dir: 'asc' };
             }
             if (prev.key === key) {
                 if (prev.dir === 'desc') return { key, dir: 'asc' };
@@ -171,13 +170,13 @@ export const TurnoverTable = memo(({
 
     // 搜尋定位滾動
     useEffect(() => {
-        if (!highlightedStockCode || !verticalScrollRef.current) return;
-        const idx = sortedStocks.findIndex((s) => s.code === highlightedStockCode || s.symbol === highlightedStockCode);
+        if (!highlightedStockId || !verticalScrollRef.current) return;
+        const idx = sortedStocks.findIndex((s) => s.id === highlightedStockId);
         if (idx >= 0) {
             const targetTop = Math.max(0, idx * rowHeight - containerHeight / 2 + rowHeight / 2);
             verticalScrollRef.current.scrollTo({ top: targetTop, behavior: 'smooth' });
         }
-    }, [highlightedStockCode, sortedStocks, rowHeight, containerHeight]);
+    }, [highlightedStockId, sortedStocks, rowHeight, containerHeight]);
 
     const clearHideTimer = useCallback(() => {
         if (hideTimerRef.current) {
@@ -208,28 +207,22 @@ export const TurnoverTable = memo(({
     }, [clearHideTimer]);
 
     const visibleRows = useMemo(() => visibleStocks.map((stock, localIdx) => {
-        const rowId = getStockId(stock) || String(startIndex + localIdx);
-        const realRank = turnoverRankMap.get(getStockId(stock)) ?? (startIndex + localIdx + 1);
-        const rawSym = stock.symbol || stock.code;
-        const displaySym = formatDisplaySymbol(stock, market);
-        const chg = parseFloat(stock.indicators?.[timeRange.idx]) || 0;
-        const price = parseFloat(stock.indicators?.[IND_IDX.PRICE]);
-        const volRate = stock.indicators?.[IND_IDX.VOL_RATE];
-        const pe = stock.indicators?.[IND_IDX.PB];
-        const industry = stock.indicators?.[IND_IDX.INDUSTRY];
-        const hasSec = Boolean(industry && industry !== '-');
-        const secChg = hasSec ? (sectorAvgChanges?.[industry] ?? 0) : 0;
+        const rowId = stock.id || String(startIndex + localIdx);
+        const realRank = turnoverRankMap.get(stock.id) ?? (startIndex + localIdx + 1);
+        const rawSym = stock.symbol;
+        const displaySym = stock.displaySymbol;
+        const chg = stock.returns?.[timeRange.key] ?? 0;
+        const price = stock.price;
+        const volRate = stock.volumeRate;
+        const pe = stock.peTtm;
+        const sectorName = stock.sector;
+        const hasSec = Boolean(sectorName);
+        const secChg = hasSec ? (sectorByName.get(sectorName)?.avgChange ?? 0) : 0;
         const rs = hasSec ? chg - secChg : null;
         const heatW = Math.min(100, (Math.abs(chg) / 0.1) * 100);
-        const isHighlighted = Boolean(
-            highlightedStockCode && (stock.code === highlightedStockCode || stock.symbol === highlightedStockCode)
-        );
-        const cached52 = weekRange52Cache?.get(stock.counter_id);
-        const pct52 = cached52 && !isNaN(price)
-            ? (cached52.yearHigh !== cached52.yearLow
-                ? Math.round(((price - cached52.yearLow) / (cached52.yearHigh - cached52.yearLow)) * 100)
-                : 0)
-            : null;
+        const isHighlighted = Boolean(highlightedStockId && stock.id === highlightedStockId);
+        const cached52 = weekRange52Cache?.get(stock.counterId);
+        const pct52 = compute52WeekPosition(price, cached52?.yearLow, cached52?.yearHigh);
 
         return {
             stock,
@@ -241,7 +234,7 @@ export const TurnoverTable = memo(({
             price,
             volRate,
             pe,
-            industry,
+            sectorName,
             hasSec,
             secChg,
             rs,
@@ -249,7 +242,7 @@ export const TurnoverTable = memo(({
             isHighlighted,
             pct52,
         };
-    }), [visibleStocks, startIndex, turnoverRankMap, market, timeRange.idx, sectorAvgChanges, highlightedStockCode, weekRange52Cache]);
+    }), [visibleStocks, startIndex, turnoverRankMap, timeRange.key, sectorByName, highlightedStockId, weekRange52Cache]);
 
     const getRowBgClass = (isHighlighted, isHovered) => {
         if (isHighlighted) return 'bg-amber-100 dark:bg-[#3A2A14]';
@@ -318,15 +311,15 @@ export const TurnoverTable = memo(({
                                 className="grid w-full will-change-transform"
                                 style={{ gridTemplateColumns: rightGridCols, minWidth: rightMinWidth }}
                             >
-                                <SortHead label="現價" sortKey={IND_IDX.PRICE} tableSort={tableSort} onToggleSort={toggleSort} />
+                                <SortHead label="現價" sortKey="price" tableSort={tableSort} onToggleSort={toggleSort} />
                                 <SortHead label={`${timeRange.label} 漲跌`} sortKey="change" tableSort={tableSort} onToggleSort={toggleSort} />
                                 {!isCompactLayout && (
                                     <>
-                                        <SortHead label="量比" sortKey={IND_IDX.VOL_RATE} tableSort={tableSort} onToggleSort={toggleSort} />
-                                        <SortHead label="PE" sortKey={IND_IDX.PB} tableSort={tableSort} onToggleSort={toggleSort} />
+                                        <SortHead label="量比" sortKey="volumeRate" tableSort={tableSort} onToggleSort={toggleSort} />
+                                        <SortHead label="PE" sortKey="peTtm" tableSort={tableSort} onToggleSort={toggleSort} />
                                         <SortHead label="RS" sortKey="rs" tableSort={tableSort} onToggleSort={toggleSort} />
                                         <SortHead label="所屬板塊" sortKey="sector" tableSort={tableSort} onToggleSort={toggleSort} />
-                                        <SortHead label="成交額" sortKey={IND_IDX.BALANCE} tableSort={tableSort} onToggleSort={toggleSort} />
+                                        <SortHead label="成交額" sortKey="turnover" tableSort={tableSort} onToggleSort={toggleSort} />
                                     </>
                                 )}
                             </div>
@@ -373,7 +366,7 @@ export const TurnoverTable = memo(({
                                                 style={{ width: `${heatW}%` }}
                                             />
                                             <div className="relative w-full flex items-center gap-2 min-w-0">
-                                                <TickerLogo counterId={stock.counter_id} symbol={rawSym} size={logoSize} />
+                                                <TickerLogo counterId={stock.counterId} symbol={rawSym} size={logoSize} />
                                                 <span className="font-bold font-sans text-gray-900 dark:text-white truncate min-w-0 flex-1 text-left" title={stock.name}>
                                                     {stock.name}
                                                 </span>
@@ -397,7 +390,7 @@ export const TurnoverTable = memo(({
                             <div className="w-full" style={{ minWidth: rightMinWidth }}>
                                 {topSpacerHeight > 0 && <div style={{ height: topSpacerHeight }} aria-hidden="true" />}
 
-                                {visibleRows.map(({ stock, rowId, price, chg, volRate, pe, rs, industry, hasSec, secChg, isHighlighted }) => {
+                                {visibleRows.map(({ stock, rowId, price, chg, volRate, pe, rs, sectorName, hasSec, secChg, isHighlighted }) => {
                                     const rowBg = getRowBgClass(isHighlighted, hoveredRowId === rowId);
                                     return (
                                         <div
@@ -435,10 +428,10 @@ export const TurnoverTable = memo(({
                                                         {hasSec ? (
                                                             <button
                                                                 type="button"
-                                                                onClick={(e) => { e.stopPropagation(); onSelectSector(industry); }}
+                                                                onClick={(e) => { e.stopPropagation(); onSelectSector(sectorName); }}
                                                                 className="px-2 py-0.5 rounded-lg bg-gray-100 dark:bg-white/[0.06] hover:bg-blue-500/15 font-sans text-[0.76rem] inline-flex items-center gap-1.5 max-w-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                                                             >
-                                                                <span className="text-gray-700 dark:text-gray-200 max-w-[7rem] truncate">{industry}</span>
+                                                                <span className="text-gray-700 dark:text-gray-200 max-w-[7rem] truncate">{sectorName}</span>
                                                                 <span className={`font-mono-num font-bold ${secChg >= 0 ? 'text-quote-up' : 'text-quote-down'}`}>
                                                                     {formatPercent(secChg)}
                                                                 </span>
@@ -449,7 +442,7 @@ export const TurnoverTable = memo(({
                                                     </div>
 
                                                     <div className="px-2.5 text-right text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                                                        {formatLargeNumber(stock.indicators?.[IND_IDX.BALANCE])}
+                                                        {formatLargeNumber(stock.turnover)}
                                                     </div>
                                                 </>
                                             )}

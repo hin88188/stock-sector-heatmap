@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     getCacheKey,
     getFGCacheKey,
+    normalizeStock,
     mergeMarketRankPages,
     fetchMarketStocks,
     parseFearGreedPrimaryPayload,
@@ -11,17 +12,17 @@ import {
 } from './api.js';
 import { FEAR_GREED_DIRECT_URL } from './constants.js';
 
-const makeApiStock = (id) => ({
-    counter_id: `ST/US/${id}`,
+const makeApiStock = (id, { market = 'US', indicators = [] } = {}) => ({
+    counter_id: `ST/${market}/${id}`,
     code: id,
     symbol: id,
     name: id,
-    indicators: [],
+    indicators,
 });
 
-test('getCacheKey includes market limit to invalidate older smaller caches', () => {
-    assert.equal(getCacheKey('US', 'zh-HK'), 'stockdata_US_zh-HK_900');
-    assert.equal(getCacheKey('HK', 'zh-HK'), 'stockdata_HK_zh-HK_300');
+test('getCacheKey includes v2 prefix and market limit to invalidate older smaller caches', () => {
+    assert.equal(getCacheKey('US', 'zh-HK'), 'stockdata_v2_US_zh-HK_900');
+    assert.equal(getCacheKey('HK', 'zh-HK'), 'stockdata_v2_HK_zh-HK_300');
 });
 
 test('fetchMarketStocks fetches 3 parallel pages for US (900) and deduplicates cross-page items', async () => {
@@ -53,8 +54,11 @@ test('fetchMarketStocks fetches 3 parallel pages for US (900) and deduplicates c
         [0, 300, 600]
     );
     assert.equal(stocks.length, 898);
-    assert.equal(stocks[0].code, 'S0');
-    assert.equal(stocks[stocks.length - 1].code, 'S899');
+    assert.equal(stocks[0].symbol, 'S0');
+    assert.equal(stocks[0].market, 'US');
+    assert.equal(stocks[0].displaySymbol, 'S0');
+    assert.equal(stocks[0].id, 'ST/US/S0');
+    assert.equal(stocks[stocks.length - 1].symbol, 'S899');
 });
 
 test('fetchMarketStocks sends 1 page request for HK (300)', async () => {
@@ -90,12 +94,64 @@ test('fetchMarketStocks keeps succeeded pages on partial failure and throws when
     };
 
     const partial = await fetchMarketStocks('US', 'zh-HK', { fetchImpl: partialFetch });
-    assert.deepEqual(partial.map((s) => s.code), ['P0', 'P600']);
+    assert.deepEqual(partial.map((s) => s.symbol), ['P0', 'P600']);
 
     const failingFetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
     await assert.rejects(() => fetchMarketStocks('US', 'zh-HK', { fetchImpl: failingFetch }), /500/);
 
     assert.equal(mergeMarketRankPages([[makeApiStock('A'), makeApiStock('A'), makeApiStock('B')]], 2).length, 2);
+});
+
+test('normalizeStock maps lbkrs positional array to canonical Stock fields, handles 0/nulls, and pads HK displaySymbol', () => {
+    const indicators = new Array(18).fill('-');
+    indicators[0] = '0';       // last_done
+    indicators[1] = '0.015';   // chg (1D)
+    indicators[2] = '0';       // change
+    indicators[4] = '9876543'; // total_balance -> turnover
+    indicators[8] = '1.45';    // volume_rate -> volumeRate
+    indicators[10] = '24.5';   // pb_ttm -> peTtm
+    indicators[11] = '500000'; // market_cap -> marketCap
+    indicators[12] = '-';      // five_day_chg (5D)
+    indicators[13] = '0.03';   // ten_day_chg (10D)
+    indicators[14] = '0.04';   // twenty_day_chg (1M)
+    indicators[15] = '0.12';   // this_year_chg (YTD)
+    indicators[16] = '-0.02';  // half_year_chg (6M)
+    indicators[17] = '互聯網'; // industry -> sector
+
+    const hkStock = normalizeStock(
+        makeApiStock('700', { market: 'HK', indicators }),
+        'HK'
+    );
+
+    assert.deepEqual(hkStock, {
+        id: 'ST/HK/700',
+        counterId: 'ST/HK/700',
+        market: 'HK',
+        symbol: '700',
+        displaySymbol: '00700',
+        name: '700',
+        price: 0,
+        changeAmount: 0,
+        turnover: 9876543,
+        volumeRate: 1.45,
+        peTtm: 24.5,
+        marketCap: 500000,
+        sector: '互聯網',
+        returns: {
+            '1D': 0.015,
+            '5D': null,
+            '10D': 0.03,
+            '1M': 0.04,
+            '6M': -0.02,
+            'YTD': 0.12,
+        },
+    });
+
+    const missing = normalizeStock(makeApiStock('ETF', { market: 'US', indicators: [] }), 'US');
+    assert.equal(missing.sector, null);
+    assert.equal(missing.peTtm, null);
+    assert.equal(missing.price, null);
+    assert.equal(missing.returns['1D'], null);
 });
 
 test('getFGCacheKey uses versioned stockdata_ prefix key', () => {

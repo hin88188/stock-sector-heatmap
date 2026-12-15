@@ -32,9 +32,9 @@ Stock Sector Heatmap (行業板塊) is a React-based single-page application (SP
 | Task | Location | Notes |
 |------|----------|-------|
 | App Orchestration | `src/App.jsx` | State management, `localStorage` persistence, race-guarded API fetches, 52W batch prefetch. |
-| Constants & API Paths | `src/utils/constants.js` | `MARKETS` (US 900 / HK 300), `RANK_API_PAGE_SIZE`, `buildMarketRankPath`, `TIME_RANGES`, `IND_IDX`, `CHART_APIS`, `FG_RANGES`, `FG_LOOKBACK_RANGES`. |
-| API & Data Parsers | `src/utils/api.js` | `fetchMarketStocks` (3-page parallel US pagination), `parseChartData`, `parseDetailData`, `parseFearGreedPrimaryPayload`, `parseFearGreedCSV`, `fetchFearGreedData`, cache helpers, tests in `api.test.js`. |
-| Market Math & Sorting | `src/utils/marketMath.js` | Sector weighted averages, breadth stats, treemap layout, 3-state `sortStocksList`, `searchStocksList`, `formatDisplaySymbol`, tests in `marketMath.test.js`. |
+| Constants & API Paths | `src/utils/constants.js` | `MARKETS` (US 900 / HK 300), `RANK_API_PAGE_SIZE`, `buildMarketRankPath`, semantic `TIME_RANGES` (`1D`–`YTD`), `CHART_APIS`, `FG_RANGES`, `FG_LOOKBACK_RANGES`. |
+| API & Data Parsers | `src/utils/api.js` | `normalizeStock` & `fetchMarketStocks` (3-page parallel US pagination + canonical `Stock` normalization), `stockdata_v2_` cache helpers, `parseChartData`, `parseDetailData`, `parseFearGreedPrimaryPayload`, `parseFearGreedCSV`, `fetchFearGreedData`, tests in `api.test.js`. |
+| Market Math & Sorting | `src/utils/marketMath.js` | `buildMarketSnapshot` (sector weighted averages, lookup map, breadth stats, turnover rank), `compute52WeekPosition`, treemap layout, semantic-key 3-state `sortStocksList`, `searchStocksList`, `formatDisplaySymbol`, tests in `marketMath.test.js`. |
 | Turnover Table | `src/components/TurnoverTable.jsx` | Virtual-scrolled sortable table (900 US / 300 HK rows), 52W ring, fixed liquidity rank `#`. |
 | Sector Views & Panel | `src/components/SectorMatrix.jsx`, `SectorHeatmap.jsx`, `SectorPanel.jsx` | Multi-timeframe matrix, top-24/all treemap, adaptive docked/drawer sector panel. |
 | Detail & Sentiment Modals | `src/components/StockDetailModal.jsx`, `FearGreedModal.jsx`, `MarketBreadthModal.jsx` | `lightweight-charts` v5 baseline/multi-color charts, 31-field grid, 5-segment F&G gauge. |
@@ -48,7 +48,7 @@ Stock Sector Heatmap (行業板塊) is a React-based single-page application (SP
 - **State Management**: React hooks (`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`) in `App.jsx` + local component state; all user preferences persist in `localStorage`.
 - **Styling**: Tailwind CSS v4 (`@tailwindcss/vite`), custom variables in `src/index.css`, `tabular-nums` / `JetBrains Mono` for aligned financial numbers.
 - **Charting**: `lightweight-charts` v5 (`addSeries` with `BaselineSeries`/`LineSeries` and `createSeriesMarkers`) for `StockChart` and `FearGreedModal`.
-- **Testing**: `node:test` covers `worker/index.test.js`, `src/utils/marketMath.test.js`, `src/utils/api.test.js`, `src/utils/bottomSheet.test.js`, `src/utils/tableScrollLock.test.js`, and `src/utils/uiRegressions.test.js` (40 unit tests).
+- **Testing**: `node:test` covers `worker/index.test.js`, `src/utils/marketMath.test.js`, `src/utils/api.test.js`, `src/utils/bottomSheet.test.js`, `src/utils/tableScrollLock.test.js`, and `src/utils/uiRegressions.test.js` (41 unit tests).
 
 ## COMMANDS
 ```bash
@@ -75,7 +75,7 @@ npm run check
 ```
 
 ## NOTES
-- Upstream `lbkrs` query parameter `pb_ttm` (`IND_IDX.PB = 10`) actually returns **P/E (TTM)**, so UI labels display `PE`.
+- Upstream `lbkrs` query parameter `pb_ttm` (`LBKRS_IND_IDX.PB = 10`, encapsulated inside `src/utils/api.js` and normalized to `peTtm`) actually returns **P/E (TTM)**, so UI labels display `PE`.
 - The `agentation` tool is conditionally loaded in development mode only.
 - **API Proxy Architecture**: Dev uses Vite `server.proxy`, prod uses Cloudflare Workers + Static Assets (`worker/index.js`, `wrangler.jsonc`). Frontend uses relative paths (`/api/lbkrs/...`, `/api/feargreed/...`) — no CORS proxy needed. `/api/feargreed/fear-and-greed-index` proxies to `feargreedmeter.com`, with edge `__NEXT_DATA__` slim-JSON extraction + 1h caching in `worker/index.js` and client-side direct fallback to `raw.githubusercontent.com` (`whit3rabbit/fear-greed-data`).
 - **Important**: Both Vite `server.proxy` and `worker/index.js` MUST omit `Accept-Language` for `/api/lbkrs/`, otherwise lbkrs.com API overrides the `locale` query parameter.

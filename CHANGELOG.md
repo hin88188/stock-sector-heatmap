@@ -2,6 +2,18 @@
 
 本文件記錄所有版本的更新內容。格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.0.0/)。
 
+## [v1.9.3] - 2026-12-16
+
+### 變更
+- 🏗️ **正規化個股資料擷取接縫並封裝 `IND_IDX`**：在 `src/utils/api.js` 新增 `normalizeStock` 並於 `fetchMarketStocks` 一次將上游 `lbkrs` 位置陣列轉為標準個股物件（將 `pb_ttm` 對應為 `peTtm`、`'-'`／缺值正規化為 `null`、保留 `0`、預先格式化港股 5 位數補零 `displaySymbol`），把 `LBKRS_IND_IDX` 封裝於模組內部並移除公開的 `IND_IDX`。
+- 🧭 **語意化 `TIME_RANGES`、排序鍵與 `v2` 快取升級**：`TIME_RANGES`（保持既有陣列順序相容 `localStorage` 索引）與 `TurnoverTable` 排序鍵全面改用語意鍵（`'1D'–'YTD'` 與 `'price'`、`'peTtm'`、`'turnover'` 等），`getCacheKey` 升級為 `stockdata_v2_<market>_<lang>_<limit>` 以自動淘汰舊版原始陣列快取。
+- 🧩 **單一市場快照（Market Snapshot）深模組**：於 `src/utils/marketMath.js` 新增 `buildMarketSnapshot`，一次產出板塊排行 `sectors`、查表 `sectorByName`、`maxAbsSectorChange`、9 級距 `breadth` 與成交額基準排名 `turnoverRankMap`；移除 `App.jsx` 重複的板塊映射表，並精簡 `TurnoverTable` 與 `StockDetailModal` 介面。
+- 🧪 **領域詞彙、測試遷移與文件同步**：於 `GLOSSARY.md` 新增 **Market Snapshot** 並補齊 **52-Week Range** 夾限與平盤規則；更新 `api.test.js` 與 `marketMath.test.js`（單元測試擴充至 41 項）直接驗證正規化接縫、市場快照與 52 週計算，移除 `uiRegressions.test.js` 的 52 週公式原始碼正則檢查，並同步更新 `AGENTS.md`、`CLAUDE.md`、`README.md` 與 `CHANGELOG.md`。
+
+### 修復
+- 🎯 **統一全站 4 處 52 週區間計算**：抽離共用 `compute52WeekPosition`，讓 `TurnoverTable`、`SectorPanel`、`StockDetailModal` 與 `WeekRange52Gauge` 一致套用 `0–100` 夾限與平盤 `yearHigh === yearLow` 回傳 `0`。
+- 🏷️ **修正 `SectorHeatmap` 港股代碼補零顯示**：板塊熱力圖領漲個股標籤改用標準 `displaySymbol`，修復港股 5 位數代碼未補零問題。
+
 ## [v1.9.2] - 2026-12-16
 
 ### 修復

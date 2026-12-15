@@ -1,5 +1,5 @@
 import { memo, useState, useEffect } from 'react';
-import { formatNumber, getGaugeColor, getTickerColor } from '../utils/marketMath.js';
+import { formatNumber, getGaugeColor, getTickerColor, compute52WeekPosition } from '../utils/marketMath.js';
 
 /**
  * 股票 Logo：優先載入 lbkrs 真實圖標，失敗時無縫降級為品牌色縮寫徽章
@@ -109,10 +109,7 @@ export const WeekRangeRing = memo(({ rank, percent, size = 24, darkMode = true }
  * 52 週區間半圓儀表卡片
  */
 export const WeekRange52Gauge = ({ yearHigh, yearLow, currentPrice, compact = false }) => {
-    const hasValues = yearHigh != null && yearLow != null && currentPrice != null && !isNaN(yearHigh) && !isNaN(yearLow) && !isNaN(currentPrice) && yearHigh !== yearLow;
-    const percent = hasValues
-        ? Math.max(0, Math.min(100, Math.round(((currentPrice - yearLow) / (yearHigh - yearLow)) * 100)))
-        : null;
+    const percent = compute52WeekPosition(currentPrice, yearLow, yearHigh);
     const clamped = percent ?? 0;
 
     const cx = 70;

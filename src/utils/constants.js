@@ -40,34 +40,13 @@ export const LANGUAGES = {
 export const DEFAULT_LANGUAGE = 'zh-HK';
 
 export const TIME_RANGES = [
-    { label: '1D', key: '1', idx: 1 },
-    { label: '5D', key: '12', idx: 12 },
-    { label: '10D', key: '13', idx: 13 },
-    { label: '1M', key: '14', idx: 14 },
-    { label: '6M', key: '16', idx: 16 },
-    { label: 'YTD', key: '15', idx: 15 },
+    { key: '1D', label: '1D' },
+    { key: '5D', label: '5D' },
+    { key: '10D', label: '10D' },
+    { key: '1M', label: '1M' },
+    { key: '6M', label: '6M' },
+    { key: 'YTD', label: 'YTD' },
 ];
-
-export const IND_IDX = {
-    PRICE: 0,
-    CHG_1D: 1,
-    CHANGE: 2,
-    AMOUNT: 3,
-    BALANCE: 4, // 成交額 (Turnover Value)
-    CHG_5MIN: 5,
-    TURNOVER: 6,
-    AMP: 7,
-    VOL_RATE: 8,
-    DEPTH: 9,
-    PB: 10, // 上游參數名為 pb_ttm，實際回傳市盈率 P/E (TTM)
-    MCAP: 11,
-    CHG_5D: 12,
-    CHG_10D: 13,
-    CHG_1M: 14,
-    CHG_YTD: 15,
-    CHG_6M: 16,
-    INDUSTRY: 17,
-};
 
 // 開發環境由 Vite proxy 處理，正式環境由 Cloudflare Worker 處理
 export const API = {

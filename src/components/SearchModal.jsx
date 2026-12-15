@@ -1,10 +1,9 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { IND_IDX } from '../utils/constants.js';
-import { formatPercent, formatNumber, formatDisplaySymbol, searchStocksList } from '../utils/marketMath.js';
+import { formatPercent, formatNumber, searchStocksList } from '../utils/marketMath.js';
 import { Icons } from './Icons.jsx';
 import { TickerLogo } from './Widgets.jsx';
 
-export const SearchModal = ({ isOpen, onClose, allStocksData, currentMarket, timeRangeIdx, onSelectStock }) => {
+export const SearchModal = ({ isOpen, onClose, allStocksData, currentMarket, timeRangeKey, onSelectStock }) => {
     const [query, setQuery] = useState('');
     const [scope, setScope] = useState('ALL'); // 'ALL' | 'US' | 'HK'
     const [activeIdx, setActiveIdx] = useState(0);
@@ -131,13 +130,10 @@ export const SearchModal = ({ isOpen, onClose, allStocksData, currentMarket, tim
                             {scopePoolCount === 0 ? '正在載入市場資料...' : '找不到符合的標的'}
                         </div>
                     ) : results.map((s, idx) => {
-                        const chg = parseFloat(s.indicators?.[timeRangeIdx]) || 0;
-                        const industry = s.indicators?.[IND_IDX.INDUSTRY];
-                        const sym = s.symbol || s.code;
-                        const displaySym = formatDisplaySymbol(s, s._market);
+                        const chg = s.returns?.[timeRangeKey] ?? 0;
                         return (
                             <button
-                                key={`${s._market}-${s.counter_id || sym}`}
+                                key={`${s._market}-${s.id}`}
                                 onMouseEnter={() => setActiveIdx(idx)}
                                 onClick={() => { onSelectStock(s, s._market); onClose(); }}
                                 className={`w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${idx === activeIdx
@@ -146,22 +142,22 @@ export const SearchModal = ({ isOpen, onClose, allStocksData, currentMarket, tim
                                     }`}
                             >
                                 <div className="flex items-center gap-3 min-w-0">
-                                    <TickerLogo counterId={s.counter_id} symbol={sym} size={30} />
+                                    <TickerLogo counterId={s.counterId} symbol={s.symbol} size={30} />
                                     <div className="min-w-0">
                                         <div className="flex items-center gap-2">
-                                            <span className="font-mono-num font-bold text-sm text-gray-900 dark:text-white">{displaySym}</span>
+                                            <span className="font-mono-num font-bold text-sm text-gray-900 dark:text-white">{s.displaySymbol}</span>
                                             <span className="text-[10px] px-1.5 py-0.2 rounded bg-gray-100 dark:bg-white/10 text-gray-500 dark:text-gray-300">
                                                 {s._market}
                                             </span>
-                                            {industry && industry !== '-' && (
-                                                <span className="text-[11px] text-gray-400 truncate">{industry}</span>
+                                            {s.sector && (
+                                                <span className="text-[11px] text-gray-400 truncate">{s.sector}</span>
                                             )}
                                         </div>
                                         <div className="text-xs text-gray-500 dark:text-gray-400 truncate">{s.name}</div>
                                     </div>
                                 </div>
                                 <div className="text-right font-mono-num flex-shrink-0 ml-2">
-                                    <div className="text-sm font-bold text-gray-900 dark:text-white">{formatNumber(s.indicators?.[IND_IDX.PRICE])}</div>
+                                    <div className="text-sm font-bold text-gray-900 dark:text-white">{formatNumber(s.price)}</div>
                                     <div className={`text-xs font-semibold ${chg >= 0 ? 'text-quote-up' : 'text-quote-down'}`}>{formatPercent(chg)}</div>
                                 </div>
                             </button>

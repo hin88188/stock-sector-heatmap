@@ -24,6 +24,10 @@ _Avoid_: Period, timeframe, interval
 The lookback horizon (`1D`, `5D`, `1M`, `3M`, `6M`, `1Y`) used to plot an individual **Stock**'s price chart and period return inside stock detail views, distinct from the global **Time Range**.
 _Avoid_: Chart interval, global time range
 
+**Market Snapshot**:
+The derived view of a **Market** over an active **Time Range**, unifying its ranked **Sectors**, **Turnover Ranking** baseline order, and **Market Breadth** from a single **Stock** list.
+_Avoid_: Market state, processed data
+
 ## Views & Rankings
 
 **Turnover Ranking**:
@@ -45,7 +49,7 @@ The excess return of a **Stock** compared to its **Sector** weighted average ret
 _Avoid_: Alpha, outperformance
 
 **52-Week Range**:
-Where a **Stock**'s current price sits between its 52-week low (0%) and 52-week high (100%).
+Where a **Stock**'s current price sits between its 52-week low (0%) and 52-week high (100%), clamped to `0%–100%` (and `0%` when the 52-week high equals the 52-week low).
 _Avoid_: Yearly range, price position
 
 **Volume Rate**:

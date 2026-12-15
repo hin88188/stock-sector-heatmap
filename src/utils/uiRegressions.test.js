@@ -36,7 +36,7 @@ test('Main views (TurnoverTable, SectorMatrix, SectorHeatmap) are memoized', () 
     assert.match(readComponent('src/components/SectorHeatmap.jsx'), /export const SectorHeatmap = memo\(/);
 });
 
-test('TurnoverTable uses split-axis 1D scrolling, GPU header transform, compact flex-1 left pane, hoists SortHead, keeps opaque dark header hover, and non-pulsing flat 52W', () => {
+test('TurnoverTable uses split-axis 1D scrolling, GPU header transform, compact flex-1 left pane, hoists SortHead, and keeps opaque dark header hover', () => {
     const hookSrc = readComponent('src/hooks/useTableScrollLock.js');
     assert.match(hookSrc, /translate3d\(/);
     assert.equal(/onHeaderScrollX/.test(hookSrc), false, 'Header sync must be unidirectional to avoid iOS Safari ping-pong jitter');
@@ -57,7 +57,6 @@ test('TurnoverTable uses split-axis 1D scrolling, GPU header transform, compact 
     const headerSlice = src.slice(sortHeadIdx, src.indexOf('左側固定欄') === -1 ? src.indexOf('主體：左固定欄') : src.indexOf('主體：左固定欄'));
     assert.equal(/dark:hover:bg-white\//.test(headerSlice), false, 'Header hover must stay opaque in dark mode');
     assert.equal(/dark:bg-amber-900\/35/.test(src), false, 'Highlighted row must stay opaque in dark mode');
-    assert.match(src, /cached52\.yearHigh\s*!==\s*cached52\.yearLow[\s\S]*?:\s*0/);
 });
 
 test('SectorMatrix uses split-axis 1D scrolling, GPU header transform, and opaque sticky/selected cells', () => {

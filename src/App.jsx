@@ -4,7 +4,6 @@ import {
     LANGUAGES,
     DEFAULT_LANGUAGE,
     TIME_RANGES,
-    IND_IDX,
     API,
     DETAIL_API,
     FG_LOOKBACK_RANGES,
@@ -19,8 +18,7 @@ import {
     fetchMarketStocks,
 } from './utils/api.js';
 import {
-    computeProcessedSectors,
-    computeBreadthStats,
+    buildMarketSnapshot,
     getFGStatus,
 } from './utils/marketMath.js';
 import { Icons } from './components/Icons.jsx';
@@ -205,8 +203,8 @@ const App = () => {
         const MAX_RETRIES = 1;
 
         const queue = visibleStocksForPrefetch.filter((s) => {
-            if (!s.counter_id || cache.has(s.counter_id) || pending.has(s.counter_id)) return false;
-            return (failed.get(s.counter_id) || 0) <= MAX_RETRIES;
+            if (!s.counterId || cache.has(s.counterId) || pending.has(s.counterId)) return false;
+            return (failed.get(s.counterId) || 0) <= MAX_RETRIES;
         });
         if (queue.length === 0) return;
 
@@ -222,7 +220,7 @@ const App = () => {
 
             await Promise.allSettled(
                 batch.map(async (stock) => {
-                    const id = stock.counter_id;
+                    const id = stock.counterId;
                     pending.add(id);
                     try {
                         const res = await fetch(API.lbkrs(DETAIL_API(id)), { signal: controller.signal });
@@ -393,39 +391,16 @@ const App = () => {
         setWeekRange52ResetSeq((n) => n + 1);
     }, []);
 
-    // === 衍生計算 ===
-    const processedSectors = useMemo(
-        () => computeProcessedSectors(rawData, timeRange.key),
+    // === 衍生計算（單一市場快照） ===
+    const marketSnapshot = useMemo(
+        () => buildMarketSnapshot(rawData, timeRange.key),
         [rawData, timeRange.key]
     );
-
-    const sectorAvgChanges = useMemo(() => {
-        const map = {};
-        processedSectors.forEach((s) => { map[s.name] = s.avgChange; });
-        return map;
-    }, [processedSectors]);
-
-    const sectorData = useMemo(() => {
-        const map = {};
-        processedSectors.forEach((s) => {
-            map[s.name] = { stockCount: s.stocks.length, avgChange: s.avgChange };
-        });
-        return map;
-    }, [processedSectors]);
-
-    const globalMaxVal = useMemo(() => {
-        if (!processedSectors.length) return 0.01;
-        return Math.max(0.005, ...processedSectors.map((s) => Math.abs(s.avgChange)));
-    }, [processedSectors]);
-
-    const breadthStats = useMemo(
-        () => computeBreadthStats(rawData, timeRange.idx),
-        [rawData, timeRange.idx]
-    );
+    const breadthStats = marketSnapshot.breadth;
 
     const activeSectorObj = useMemo(
-        () => processedSectors.find((s) => s.name === selectedSector) || null,
-        [processedSectors, selectedSector]
+        () => (selectedSector ? (marketSnapshot.sectorByName.get(selectedSector) || null) : null),
+        [marketSnapshot, selectedSector]
     );
 
     const fearGreedLatest = fearGreedData?.length ? fearGreedData[fearGreedData.length - 1] : null;
@@ -440,12 +415,13 @@ const App = () => {
     }, []);
 
     const handleNavigateSector = useCallback((delta) => {
-        if (!processedSectors.length || !selectedSector) return;
-        const idx = processedSectors.findIndex((s) => s.name === selectedSector);
+        const sectors = marketSnapshot.sectors;
+        if (!sectors.length || !selectedSector) return;
+        const idx = sectors.findIndex((s) => s.name === selectedSector);
         if (idx === -1) return;
-        const next = processedSectors[(idx + delta + processedSectors.length) % processedSectors.length];
+        const next = sectors[(idx + delta + sectors.length) % sectors.length];
         setSelectedSector(next.name);
-    }, [processedSectors, selectedSector]);
+    }, [marketSnapshot.sectors, selectedSector]);
 
     const handleSearchSelect = useCallback((stock, targetMarket) => {
         if (targetMarket && targetMarket !== market) {
@@ -453,7 +429,7 @@ const App = () => {
             setSelectedSector(null);
         }
         setSelectedStock(stock);
-        setHighlightedStock(stock.code || stock.symbol);
+        setHighlightedStock(stock.id);
         setTimeout(() => setHighlightedStock(null), 3000);
     }, [market]);
 
@@ -761,7 +737,7 @@ const App = () => {
                 {/* 全寬頂部市場脈搏卡片列（獨立於下方分割區） */}
                 {cardsOpen && (
                     <PulseCards
-                        processedSectors={processedSectors}
+                        processedSectors={marketSnapshot.sectors}
                         timeRangeLabel={timeRange.label}
                         selectedSector={selectedSector}
                         onSelectSector={handlePickSector}
@@ -799,12 +775,12 @@ const App = () => {
                                 stocks={rawData}
                                 market={market}
                                 timeRange={timeRange}
-                                sectorAvgChanges={sectorAvgChanges}
+                                marketSnapshot={marketSnapshot}
                                 onSelectStock={setSelectedStock}
                                 onSelectSector={handlePickSector}
                                 mobileCompactTable={mobileCompactTable}
                                 setMobileCompactTable={setMobileCompactTable}
-                                highlightedStockCode={highlightedStock}
+                                highlightedStockId={highlightedStock}
                                 fontSizePercent={fontSizePercent}
                                 uiScale={uiScale}
                                 weekRange52Cache={weekRange52CacheRef.current}
@@ -814,7 +790,7 @@ const App = () => {
                             />
                         ) : viewMode === 'matrix' ? (
                             <SectorMatrix
-                                processedSectors={processedSectors}
+                                processedSectors={marketSnapshot.sectors}
                                 timeRange={timeRange}
                                 selectedSector={selectedSector}
                                 onSelectSector={handlePickSector}
@@ -823,7 +799,7 @@ const App = () => {
                             />
                         ) : (
                             <SectorHeatmap
-                                processedSectors={processedSectors}
+                                processedSectors={marketSnapshot.sectors}
                                 timeRange={timeRange}
                                 selectedSector={selectedSector}
                                 onSelectSector={handlePickSector}
@@ -892,7 +868,7 @@ const App = () => {
                 onClose={() => setSearchOpen(false)}
                 allStocksData={allStocksData}
                 currentMarket={market}
-                timeRangeIdx={timeRange.idx}
+                timeRangeKey={timeRange.key}
                 onSelectStock={handleSearchSelect}
             />
 
@@ -916,11 +892,8 @@ const App = () => {
             <StockDetailModal
                 stock={selectedStock}
                 onClose={() => setSelectedStock(null)}
-                sectorData={sectorData}
-                sectorAvgChanges={sectorAvgChanges}
-                processedSectors={processedSectors}
-                globalMaxVal={globalMaxVal}
-                timeRangeIdx={timeRange.idx}
+                marketSnapshot={marketSnapshot}
+                timeRangeKey={timeRange.key}
                 language={language}
                 darkMode={darkMode}
                 colorScheme={colorScheme}

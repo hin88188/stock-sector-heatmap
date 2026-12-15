@@ -6,8 +6,9 @@ import {
     RANK_API_PAGE_SIZE,
     buildMarketRankPath,
 } from './constants.js';
+import { formatDisplaySymbol } from './marketMath.js';
 
-export const getCacheKey = (mkt, lang) => `stockdata_${mkt}_${lang}_${MARKETS[mkt]?.limit || RANK_API_PAGE_SIZE}`;
+export const getCacheKey = (mkt, lang) => `stockdata_v2_${mkt}_${lang}_${MARKETS[mkt]?.limit || RANK_API_PAGE_SIZE}`;
 export const getFGCacheKey = () => 'stockdata_feargreed_v2';
 
 export const readCache = (key) => {
@@ -333,6 +334,71 @@ export const fetchFearGreedData = async ({ fetchImpl = fetch } = {}) => {
     }
 };
 
+// 封裝上游 lbkrs 排行指標陣列索引（不外洩至公開介面）
+const LBKRS_IND_IDX = {
+    PRICE: 0,
+    CHG_1D: 1,
+    CHANGE: 2,
+    BALANCE: 4,
+    VOL_RATE: 8,
+    PB: 10, // 上游參數名為 pb_ttm，實際回傳市盈率 P/E (TTM)
+    MCAP: 11,
+    CHG_5D: 12,
+    CHG_10D: 13,
+    CHG_1M: 14,
+    CHG_YTD: 15,
+    CHG_6M: 16,
+    INDUSTRY: 17,
+};
+
+const parseIndicatorNumber = (val) => {
+    if (val === undefined || val === null || val === '' || val === '-') return null;
+    const num = Number(val);
+    return Number.isFinite(num) ? num : null;
+};
+
+/**
+ * 將上游 lbkrs 個股資料正規化為領域標準 Stock 物件
+ */
+export const normalizeStock = (raw, marketId) => {
+    if (!raw || typeof raw !== 'object') return null;
+
+    const counterId = typeof raw.counter_id === 'string' ? raw.counter_id.trim() : '';
+    const symbol = String(raw.symbol || raw.code || '').trim();
+    const id = counterId || symbol;
+    if (!id) return null;
+
+    const market = marketId || (counterId.includes('/HK/') ? 'HK' : 'US');
+    const indicators = Array.isArray(raw.indicators) ? raw.indicators : [];
+    const rawSector = typeof indicators[LBKRS_IND_IDX.INDUSTRY] === 'string'
+        ? indicators[LBKRS_IND_IDX.INDUSTRY].trim()
+        : '';
+
+    return {
+        id,
+        counterId,
+        market,
+        symbol,
+        displaySymbol: formatDisplaySymbol(symbol, market),
+        name: String(raw.name || symbol),
+        price: parseIndicatorNumber(indicators[LBKRS_IND_IDX.PRICE]),
+        changeAmount: parseIndicatorNumber(indicators[LBKRS_IND_IDX.CHANGE]),
+        turnover: parseIndicatorNumber(indicators[LBKRS_IND_IDX.BALANCE]),
+        volumeRate: parseIndicatorNumber(indicators[LBKRS_IND_IDX.VOL_RATE]),
+        peTtm: parseIndicatorNumber(indicators[LBKRS_IND_IDX.PB]),
+        marketCap: parseIndicatorNumber(indicators[LBKRS_IND_IDX.MCAP]),
+        sector: rawSector && rawSector !== '-' ? rawSector : null,
+        returns: {
+            '1D': parseIndicatorNumber(indicators[LBKRS_IND_IDX.CHG_1D]),
+            '5D': parseIndicatorNumber(indicators[LBKRS_IND_IDX.CHG_5D]),
+            '10D': parseIndicatorNumber(indicators[LBKRS_IND_IDX.CHG_10D]),
+            '1M': parseIndicatorNumber(indicators[LBKRS_IND_IDX.CHG_1M]),
+            '6M': parseIndicatorNumber(indicators[LBKRS_IND_IDX.CHG_6M]),
+            'YTD': parseIndicatorNumber(indicators[LBKRS_IND_IDX.CHG_YTD]),
+        },
+    };
+};
+
 // 依分頁順序合併排行結果，使用 counter_id/code/symbol 去重（防盤中換名次跨頁重複）
 export const mergeMarketRankPages = (pages, maxCount = Infinity) => {
     const seen = new Set();
@@ -341,7 +407,7 @@ export const mergeMarketRankPages = (pages, maxCount = Infinity) => {
         if (!Array.isArray(page)) continue;
         for (const stock of page) {
             if (!stock) continue;
-            const id = stock.counter_id || stock.code || stock.symbol;
+            const id = stock.id || stock.counterId || stock.counter_id || stock.code || stock.symbol;
             if (id) {
                 if (seen.has(id)) continue;
                 seen.add(id);
@@ -354,7 +420,7 @@ export const mergeMarketRankPages = (pages, maxCount = Infinity) => {
 };
 
 /**
- * 並行分頁抓取市場排行（上游每次上限 300 筆：美股 3 頁共 900 檔、港股 1 頁 300 檔）
+ * 並行分頁抓取市場排行並正規化為標準個股（上游每次上限 300 筆：美股 3 頁共 900 檔、港股 1 頁 300 檔）
  */
 export const fetchMarketStocks = async (marketId, language, { fetchImpl = fetch } = {}) => {
     const cfg = MARKETS[marketId];
@@ -395,5 +461,7 @@ export const fetchMarketStocks = async (marketId, language, { fetchImpl = fetch 
         throw firstError || new Error('Failed to fetch market stocks');
     }
 
-    return mergeMarketRankPages(pages, totalLimit);
+    return mergeMarketRankPages(pages, totalLimit)
+        .map((raw) => normalizeStock(raw, marketId))
+        .filter(Boolean);
 };

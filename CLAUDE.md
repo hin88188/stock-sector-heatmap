@@ -13,7 +13,7 @@ npm run dev             # 啟動開發伺服器 http://localhost:5173（Vite pro
 npm run build           # 正式建置 → dist/（標準切分帶 hash 的靜態資源）
 npm run preview         # 本地預覽正式建置結果
 npm run preview:worker  # 建置並以 Wrangler 在本地模擬 Cloudflare Worker
-npm test                # 執行 40 項單元測試（worker / marketMath / api / bottomSheet / tableScrollLock / uiRegressions）
+npm test                # 執行 41 項單元測試（worker / marketMath / api / bottomSheet / tableScrollLock / uiRegressions）
 npm run check           # 執行測試與正式建置
 ```
 
@@ -25,9 +25,9 @@ npm run check           # 執行測試與正式建置
 - `src/App.jsx`：頂層狀態編排、3 段式響應式基準字級（`14.4px` 手機 / `16px` 小筆電 / `17.6px` 桌面）、`localStorage` 偏好持久化（`mobileCompactTable` 預設 `true`）、競態守衛（`fetchIdRef` / `fetchOtherMarketIdRef`）、52 週可視區域批次預載。
 - `src/hooks/`：`useBottomSheetDismiss.js`（手機端 Bottom Sheet 跟手下拉收起與圖表防衝突方向鎖）、`useTableScrollLock.js`（匯出 `useSplitTableScroll`：分軸 1D 滾動、單向 GPU `translate3d` 表頭同步與 iOS Safari 邊界防回彈）。
 - `src/utils/`：
-  - `constants.js`：`MARKETS`（US limit 900 / HK limit 300）、`RANK_API_PAGE_SIZE = 300`、`buildMarketRankPath`、`TIME_RANGES`、`IND_IDX`、`CHART_APIS`、`FG_RANGES`、`FG_LOOKBACK_RANGES`。
-  - `api.js`：`fetchMarketStocks`（美股 3 頁並行分頁抓取與跨頁去重）、`parseChartData`、`parseDetailData`、`parseFearGreedPrimaryPayload`、`parseFearGreedCSV`、`fetchFearGreedData` 與快取讀寫工具。
-  - `marketMath.js`：`computeProcessedSectors`、`computeBreadthStats`、`computeTreemapLayout`、`sortStocksList`（3 態排序）、`searchStocksList`（分級相關度搜尋）、`formatDisplaySymbol`（港股 5 位數補零純顯示）。
+  - `constants.js`：`MARKETS`（US limit 900 / HK limit 300）、`RANK_API_PAGE_SIZE = 300`、`buildMarketRankPath`、語意鍵 `TIME_RANGES`（`1D`–`YTD`）、`CHART_APIS`、`FG_RANGES`、`FG_LOOKBACK_RANGES`。
+  - `api.js`：`normalizeStock` 與 `fetchMarketStocks`（美股 3 頁並行分頁抓取、跨頁去重並正規化為標準個股模型）、`stockdata_v2_` 快取讀寫工具、`parseChartData`、`parseDetailData`、`parseFearGreedPrimaryPayload`、`parseFearGreedCSV`、`fetchFearGreedData`。
+  - `marketMath.js`：`buildMarketSnapshot`（單次產出板塊排行、查表、市場寬度與成交額排名）、`compute52WeekPosition`、`computeTreemapLayout`、語意鍵 `sortStocksList`（3 態排序）、`searchStocksList`（分級相關度搜尋）、`formatDisplaySymbol`（港股 5 位數補零純顯示）。
   - `bottomSheet.js` / `tableScrollLock.js`：手機抽屜手勢意圖與 2D 表格單軸邊界判斷純函式。
 - `src/components/`：`PulseCards`、`TurnoverTable`、`SectorMatrix`、`SectorHeatmap`、`SectorPanel`、`StockDetailModal`、`StockChart`、`FearGreedModal`、`MarketBreadthModal`、`SearchModal`、`SettingsPopover`、`Widgets`、`Icons`。
 
@@ -38,14 +38,14 @@ npm run check           # 執行測試與正式建置
 - **重要**：代理不可轉發 `Accept-Language` header，否則 lbkrs.com API 會以此覆蓋 `locale` 參數。
 
 **資料流：**
-1. `fetchMarketStocks(market, language)` 透過 `/api/lbkrs/` 並行分頁呼叫市場 API（上游單次上限 300 筆；美股 `offset=0/300/600` 合併去重至最多 900 檔，港股單次 300 檔）。
-2. 回應快取於 `localStorage`，TTL 5 分鐘（key: `stockdata_<market>_<language>_<limit>`）。
-3. `processedSectors` 依產業分群並計算市值加權平均漲跌幅。
+1. `fetchMarketStocks(market, language)` 透過 `/api/lbkrs/` 並行分頁呼叫市場 API（上游單次上限 300 筆；美股 `offset=0/300/600` 合併去重至最多 900 檔，港股單次 300 檔），並在擷取接縫以 `normalizeStock` 正規化為標準個股物件。
+2. 回應快取於 `localStorage`，TTL 5 分鐘（key: `stockdata_v2_<market>_<language>_<limit>`）。
+3. `marketSnapshot`（由 `buildMarketSnapshot` 計算）依板塊分群並計算市值加權平均漲跌幅、市場寬度與成交額基準排名。
 4. 主要市場載入後延遲 3 秒預載另一市場資料；開啟搜尋框時若尚未載入則立即預載。
 
 ## 重要常數與慣例
 
-- `IND_IDX.PB`：上游參數名為 `pb_ttm`，實際回傳 **P/E (TTM)**，UI 統一顯示 `PE`。
+- `LBKRS_IND_IDX.PB = 10`（封裝於 `src/utils/api.js` 並正規化為 `peTtm`）：上游參數名為 `pb_ttm`，實際回傳 **P/E (TTM)**，UI 統一顯示 `PE`。
 - `LANGUAGES`：`zh-HK`（預設）、`zh-CN`、`en` — 控制 API 資料語言。
 - 程式碼註解與 UI 文字使用繁體中文；版本更新同步修改 `package.json`、`package-lock.json`、`CHANGELOG.md`、`README.md` 與相關指引文件。
 - 52 週圓環功能：可視區域偵測、批次預載（每批 10 筆、間隔 50ms）、`localStorage` 快取（24 小時 TTL）、失敗重試機制。

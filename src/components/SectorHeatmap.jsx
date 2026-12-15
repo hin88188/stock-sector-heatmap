@@ -89,16 +89,15 @@ export const SectorHeatmap = memo(({
                             {isLarge && (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 mt-1">
                                     {tile.topStocks.slice(0, 2).map((ts) => {
-                                        const sc = parseFloat(ts.indicators?.[timeRange.idx]) || 0;
-                                        const labelSym = (ts.symbol || ts.code || '').replace('.HK', '');
+                                        const sc = ts.returns?.[timeRange.key] ?? 0;
                                         return (
                                             <button
-                                                key={ts.counter_id || ts.code}
+                                                key={ts.id}
                                                 onClick={(e) => { e.stopPropagation(); onSelectStock(ts); }}
                                                 className="px-1.5 py-1 rounded bg-black/25 hover:bg-black/45 backdrop-blur-2xs flex items-center justify-between text-[0.76rem] font-mono-num transition-colors"
                                                 title={`打開 ${ts.name} 個股詳情`}
                                             >
-                                                <span className="font-bold truncate">{labelSym}</span>
+                                                <span className="font-bold truncate">{ts.displaySymbol}</span>
                                                 <span className="font-semibold ml-1">{formatPercent(sc)}</span>
                                             </button>
                                         );

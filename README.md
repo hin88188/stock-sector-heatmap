@@ -1,6 +1,6 @@
 # Stock Sector Heatmap (板塊強弱勢排行)
 
-![Version](https://img.shields.io/badge/version-1.9.2-blue.svg)
+![Version](https://img.shields.io/badge/version-1.9.3-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 一個基於 Web 的即時股市板塊熱力圖工具，專為分析美股 (US) 與港股 (HK) 的板塊強弱勢而設計。透過視覺化的方式，快速掌握市場資金流向與板塊輪動。
@@ -54,7 +54,7 @@
 
 4. 測試與建置：
    ```bash
-   npm test            # 執行 40 項單元測試（worker / marketMath / api / bottomSheet / tableScrollLock / uiRegressions）
+   npm test            # 執行 41 項單元測試（worker / marketMath / api / bottomSheet / tableScrollLock / uiRegressions）
    npm run build       # 建置標準靜態資源至 dist/ 目錄
    npm run preview     # 預覽 Vite 建置產物
    npm run preview:worker  # 建置並以 Wrangler 在本機模擬 Cloudflare Worker 環境
@@ -125,10 +125,10 @@ stock-sector-heatmap/
 
 ## 📝 版本紀錄
 
-**最新版本: v1.9.2** (2026-12-16)
-- 🐛 修復 iOS Safari 走勢圖 Tooltip 數值重繪凍結與 `v1.9.0` 重構遺失的設定面板縮放裁切、切市場錯誤／骨架遮蔽、52 週圓環重置及無障礙外框等回歸問題
-- ⚡ 恐貪指數走勢圖改用單一常駐 `LineSeries` 逐點上色搭配主視圖 `React.memo`，大幅加速 `近2年 / 全部` 區間切換
-- 🧭 `TurnoverTable` 與 `SectorMatrix` 升級分軸 1D 巢狀滾動＋單向 GPU `translate3d` 表頭同步，手機成交排行預設「精簡看價」並將左側股票名稱撐滿（新增 `ADR-0005` 與 40 項單元測試）
+**最新版本: v1.9.3** (2026-12-16)
+- 🏗️ 在 `src/utils/api.js` 擷取接縫正規化個股模型並封裝 `LBKRS_IND_IDX`（移除公開 `IND_IDX`），`TIME_RANGES` 與排行排序全面改用語意鍵並升級 `stockdata_v2_` 快取
+- 🧩 新增 `buildMarketSnapshot` 單次產出板塊排行、查表、市場寬度與成交額排名，精簡 `App.jsx`、`TurnoverTable` 與 `StockDetailModal` 介面
+- 🎯 全站 4 處統一改用 `compute52WeekPosition`（一致夾限與平盤回傳 `0`）並修正 `SectorHeatmap` 港股代碼補零顯示（共 41 項單元測試）
 
 👉 [查看完整更新日誌](CHANGELOG.md)
 
