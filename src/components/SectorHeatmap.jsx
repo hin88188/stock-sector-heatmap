@@ -1,7 +1,7 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, memo } from 'react';
 import { computeTreemapLayout, formatPercent, getHeatTileStyle } from '../utils/marketMath.js';
 
-export const SectorHeatmap = ({
+export const SectorHeatmap = memo(({
     processedSectors,
     timeRange,
     selectedSector,
@@ -111,4 +111,4 @@ export const SectorHeatmap = ({
             </div>
         </div>
     );
-};
+});

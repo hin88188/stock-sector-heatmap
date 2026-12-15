@@ -2,6 +2,25 @@
 
 本文件記錄所有版本的更新內容。格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.0.0/)。
 
+## [v1.9.2] - 2026-12-16
+
+### 修復
+- 📱 **修復 iOS Safari 走勢圖 Tooltip 數值不重繪與殘留狀態**：移除 `StockChart` 浮動 Tooltip 容器的 `backdrop-blur-md` 改用實色高不透明度背景（`bg-white/95 dark:bg-gray-800/95`）並還原 `key={tooltipContent.time}` 雙重防護，根除 WebKit 合成層快取導致不同日期顯示同一價格的問題；切換標的／週期時同步清空 `tooltipData`，`FearGreedModal` 切換區間同步清除 `hoveredPoint`。
+- 🛟 **修復 `v1.9.0` 模組化重構遺失的多項歷史回歸**：
+  - `SettingsPopover` 全面改回固定 `px` 尺寸與字級（含最大高度與內捲動），隔離根元素 `fontSizePercent`（`50%–200%`）縮放造成的裁切與溢位。
+  - 切換至未快取市場／語言時先清空舊 `rawData`，確保載入骨架與失敗重試彈窗正常顯示；`resetAllSettings` 同步清除 `weekRange52FailedRef` 並重觸發可視區域 52 週預載；`yearHigh === yearLow` 時顯示 `0%` 圓環不再永久閃爍。
+  - 表格表頭、高亮列與選取列於暗黑模式改採實色背景，並維持 `#` 欄固定 px 寬度（`≥ 40px`）避免縮小字級時與股票名稱重疊。
+  - 補回 `Icons` 裝飾性 SVG 的 `aria-hidden="true"`、互動按鈕 `focus-visible:ring-2` 外框、`SearchModal` 滑鼠懸停同步選中、`App` 刷新鈕 `hover:rotate-180` 及 `StockDetailModal` 手機滾動錨點閾值下調至 `0.15`。
+
+### 效能
+- ⚡ **恐貪指數圖表區間切換降為毫秒級**：`FearGreedHistoryChart` 改用單一常駐 `LineSeries` 搭配 Lightweight Charts v5 原生逐點 `LineData.color`（消除多段 `addSeries`/`removeSeries` 在 `近2年`／`全部` 引發的 $O(K^2)$ 時間軸重算卡頓，並避免切換區間整張重建圖表），`rangeItems` 改以 ISO 字串比較、`subscribeCrosshairMove` 加入顏色快取節流。
+- 🧠 **主視圖記憶化與表格標題抽離**：`TurnoverTable`、`SectorMatrix` 與 `SectorHeatmap` 包裝 `React.memo`，並將 `SortHead` 移出 `TurnoverTable` 元件外避免虛擬滾動每幀重建欄位標題。
+
+### 變更
+- 🧭 **表格重構為分軸 1D 巢狀原生滾動與單向 GPU 表頭同步**：`TurnoverTable` 與 `SectorMatrix` 放棄單一 2D `overflow-auto` 表格，改採外層純 Y（`overflow-y-auto overflow-x-hidden`）＋左固定欄＋內層右側純 X（`overflow-x-auto overflow-y-hidden`），由 `useSplitTableScroll` 單向透過 `translate3d` 驅動 `overflow-hidden` 表頭並附帶 1D 邊界防回彈，徹底解決 iOS Safari 斜滑雙向漂移與表頭抖動（決策詳見 `docs/adr/0005-split-axis-table-scrolling.md`）。
+- 📐 **手機端成交排行預設「精簡看價」並優化欄寬比例**：`mobileCompactTable` 預設與重置值改為 `true`，精簡模式下右側 `現價`＋`漲跌` 採緊湊固定寬度、左側「股票標的」以 `flex-1 min-w-0` 吃滿剩餘空間。
+- 🧪 **新增 UI 防回歸測試與文件同步**：新增 `src/utils/uiRegressions.test.js`（單元測試擴充至 40 項），同步更新 `AGENTS.md`、`CLAUDE.md`、`README.md` 與 `CHANGELOG.md`。
+
 ## [v1.9.1] - 2026-12-15
 
 ### 新增

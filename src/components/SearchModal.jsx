@@ -97,7 +97,7 @@ export const SearchModal = ({ isOpen, onClose, allStocksData, currentMarket, tim
                                 setQuery('');
                                 inputRef.current?.focus();
                             }}
-                            className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                            className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             aria-label="清除搜尋文字"
                         >
                             <Icons.Close className="w-3.5 h-3.5" />
@@ -138,8 +138,9 @@ export const SearchModal = ({ isOpen, onClose, allStocksData, currentMarket, tim
                         return (
                             <button
                                 key={`${s._market}-${s.counter_id || sym}`}
+                                onMouseEnter={() => setActiveIdx(idx)}
                                 onClick={() => { onSelectStock(s, s._market); onClose(); }}
-                                className={`w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors ${idx === activeIdx
+                                className={`w-full flex items-center justify-between px-4 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${idx === activeIdx
                                     ? 'bg-blue-50 dark:bg-blue-900/20'
                                     : 'hover:bg-gray-50 dark:hover:bg-white/[0.04]'
                                     }`}

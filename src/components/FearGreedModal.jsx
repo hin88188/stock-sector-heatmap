@@ -81,30 +81,19 @@ const CHART_HEIGHT = 200;
 const FearGreedHistoryChart = ({ chartData, darkMode, onHoverPoint }) => {
     const containerRef = useRef(null);
     const chartRef = useRef(null);
-    const seriesListRef = useRef([]);
+    const seriesRef = useRef(null);
+    const lastCrosshairColorRef = useRef(null);
+    const onHoverPointRef = useRef(onHoverPoint);
+    onHoverPointRef.current = onHoverPoint;
+    const computeOverlaysRef = useRef(null);
     const [overlays, setOverlays] = useState({ bands: null, maxPt: null, minPt: null, plotWidth: 0 });
 
     const getColor = (value) => getFGStatus(value).color;
 
-    const segments = useMemo(() => {
-        if (!chartData?.length) return [];
-        const res = [];
-        let cur = null;
-        for (let i = 0; i < chartData.length; i++) {
-            const pt = chartData[i];
-            const color = getColor(pt.value);
-            if (!cur || cur.color !== color) {
-                if (cur && cur.data.length > 0) cur.data.push({ ...pt });
-                cur = { color, data: [] };
-                if (i > 0) cur.data.push({ ...chartData[i - 1] });
-                cur.data.push({ ...pt });
-                res.push(cur);
-            } else {
-                cur.data.push({ ...pt });
-            }
-        }
-        return res;
-    }, [chartData]);
+    const coloredData = useMemo(
+        () => (chartData || []).map((pt) => ({ ...pt, color: getColor(pt.value) })),
+        [chartData]
+    );
 
     const extremes = useMemo(() => {
         if (!chartData?.length) return { min: null, max: null };
@@ -120,7 +109,7 @@ const FearGreedHistoryChart = ({ chartData, darkMode, onHoverPoint }) => {
     const computeOverlays = useCallback(() => {
         const chart = chartRef.current;
         const el = containerRef.current;
-        const refSeries = seriesListRef.current[0];
+        const refSeries = seriesRef.current;
         if (!chart || !el || !refSeries) return;
 
         const y100 = refSeries.priceToCoordinate(100);
@@ -160,6 +149,7 @@ const FearGreedHistoryChart = ({ chartData, darkMode, onHoverPoint }) => {
             plotWidth,
         });
     }, [extremes]);
+    computeOverlaysRef.current = computeOverlays;
 
     useEffect(() => {
         const el = containerRef.current;
@@ -211,34 +201,53 @@ const FearGreedHistoryChart = ({ chartData, darkMode, onHoverPoint }) => {
             maxValue: 100,
         });
 
+        // 單一常駐 LineSeries + 逐點 LineData.color，避免多段 addSeries/removeSeries 在 2Y/ALL 觸發 O(K^2) 時間軸重算
+        const series = chart.addSeries(LineSeries, {
+            color: '#eab308',
+            lineWidth: 2,
+            crosshairMarkerVisible: true,
+            crosshairMarkerRadius: 4,
+            priceScaleId: 'right',
+            lastValueVisible: false,
+            priceLineVisible: false,
+            autoscaleInfoProvider: () => ({
+                priceRange: { minValue: 0, maxValue: 100 },
+            }),
+        });
+        const refOpts = { lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false };
+        series.createPriceLine({ price: 20, color: 'rgba(239, 68, 68, 0.35)', ...refOpts });
+        series.createPriceLine({ price: 80, color: 'rgba(34, 197, 94, 0.35)', ...refOpts });
+
+        lastCrosshairColorRef.current = null;
         chart.subscribeCrosshairMove((param) => {
-            if (!param.point || !param.time || !param.seriesData?.size) {
-                onHoverPoint?.(null);
+            if (!param.point || !param.time) {
+                onHoverPointRef.current?.(null);
                 return;
             }
-            let val = null;
-            param.seriesData.forEach((d) => {
-                if (d?.value !== undefined) val = d.value;
-            });
-            if (val === null) {
-                onHoverPoint?.(null);
+            const pt = param.seriesData.get(series);
+            if (!pt || pt.value === undefined) {
+                onHoverPointRef.current?.(null);
                 return;
             }
-            chart.applyOptions({
-                crosshair: { horzLine: { labelBackgroundColor: getColor(val) } },
-            });
-            onHoverPoint?.({ date: String(param.time), value: val });
+            const nextColor = getColor(pt.value);
+            if (lastCrosshairColorRef.current !== nextColor) {
+                lastCrosshairColorRef.current = nextColor;
+                chart.applyOptions({
+                    crosshair: { horzLine: { labelBackgroundColor: nextColor } },
+                });
+            }
+            onHoverPointRef.current?.({ date: String(param.time), value: pt.value });
         });
 
         chartRef.current = chart;
-        seriesListRef.current = [];
+        seriesRef.current = series;
 
         const ro = new ResizeObserver((entries) => {
             for (const entry of entries) {
                 if (entry.contentRect.width > 0 && chartRef.current) {
                     chartRef.current.resize(entry.contentRect.width, CHART_HEIGHT);
                     chartRef.current.timeScale().fitContent();
-                    requestAnimationFrame(() => computeOverlays());
+                    requestAnimationFrame(() => computeOverlaysRef.current?.());
                 }
             }
         });
@@ -248,49 +257,26 @@ const FearGreedHistoryChart = ({ chartData, darkMode, onHoverPoint }) => {
             ro.disconnect();
             chart.remove();
             chartRef.current = null;
-            seriesListRef.current = [];
+            seriesRef.current = null;
+            lastCrosshairColorRef.current = null;
         };
-    }, [darkMode, onHoverPoint, computeOverlays]);
+    }, [darkMode]);
 
     useEffect(() => {
         const chart = chartRef.current;
-        if (!chart) return;
+        const series = seriesRef.current;
+        if (!chart || !series) return;
 
-        seriesListRef.current.forEach((s) => {
-            try { chart.removeSeries(s); } catch { /* ignore */ }
-        });
-        seriesListRef.current = [];
-
-        if (!segments.length) return;
-
-        segments.forEach((seg) => {
-            const s = chart.addSeries(LineSeries, {
-                color: seg.color,
-                lineWidth: 2,
-                crosshairMarkerVisible: true,
-                crosshairMarkerRadius: 4,
-                priceScaleId: 'right',
-                lastValueVisible: false,
-                priceLineVisible: false,
-                autoscaleInfoProvider: () => ({
-                    priceRange: { minValue: 0, maxValue: 100 },
-                }),
-            });
-            s.setData(seg.data);
-            seriesListRef.current.push(s);
-        });
-
-        if (seriesListRef.current.length > 0) {
-            const mainSeries = seriesListRef.current[0];
-            const refOpts = { lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false };
-            mainSeries.createPriceLine({ price: 20, color: 'rgba(239, 68, 68, 0.35)', ...refOpts });
-            mainSeries.createPriceLine({ price: 80, color: 'rgba(34, 197, 94, 0.35)', ...refOpts });
+        series.setData(coloredData);
+        if (!coloredData.length) {
+            setOverlays({ bands: null, maxPt: null, minPt: null, plotWidth: 0 });
+            return;
         }
 
         chart.timeScale().fitContent();
         const raf = requestAnimationFrame(() => computeOverlays());
         return () => cancelAnimationFrame(raf);
-    }, [segments, computeOverlays]);
+    }, [coloredData, computeOverlays, darkMode]);
 
     const renderCallout = (pt, isMax) => {
         if (!pt || overlays.plotWidth <= 0) return null;
@@ -356,6 +342,10 @@ export const FearGreedModal = ({
     const [hoveredPoint, setHoveredPoint] = useState(null);
 
     useEffect(() => {
+        setHoveredPoint(null);
+    }, [fgRange]);
+
+    useEffect(() => {
         if (!isOpen) return;
         setHoveredPoint(null);
         const onKey = (e) => {
@@ -369,22 +359,15 @@ export const FearGreedModal = ({
 
     const rangeItems = useMemo(() => {
         if (!data?.length || !latest) return [];
+        if (fgRange === 'ALL') return data;
         const anchor = new Date(`${latest.date}T00:00:00Z`);
-        let cutoff = new Date(0);
-        if (fgRange === '1M') {
-            cutoff = new Date(anchor);
-            cutoff.setUTCMonth(cutoff.getUTCMonth() - 1);
-        } else if (fgRange === '6M') {
-            cutoff = new Date(anchor);
-            cutoff.setUTCMonth(cutoff.getUTCMonth() - 6);
-        } else if (fgRange === '1Y') {
-            cutoff = new Date(anchor);
-            cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 1);
-        } else if (fgRange === '2Y') {
-            cutoff = new Date(anchor);
-            cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 2);
-        }
-        return data.filter((d) => new Date(`${d.date}T00:00:00Z`) >= cutoff);
+        const cutoff = new Date(anchor);
+        if (fgRange === '1M') cutoff.setUTCMonth(cutoff.getUTCMonth() - 1);
+        else if (fgRange === '6M') cutoff.setUTCMonth(cutoff.getUTCMonth() - 6);
+        else if (fgRange === '1Y') cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 1);
+        else if (fgRange === '2Y') cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 2);
+        const cutoffStr = cutoff.toISOString().slice(0, 10);
+        return data.filter((d) => d.date >= cutoffStr);
     }, [data, latest, fgRange]);
 
     const chartData = useMemo(

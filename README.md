@@ -1,6 +1,6 @@
 # Stock Sector Heatmap (板塊強弱勢排行)
 
-![Version](https://img.shields.io/badge/version-1.9.1-blue.svg)
+![Version](https://img.shields.io/badge/version-1.9.2-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 一個基於 Web 的即時股市板塊熱力圖工具，專為分析美股 (US) 與港股 (HK) 的板塊強弱勢而設計。透過視覺化的方式，快速掌握市場資金流向與板塊輪動。
@@ -54,7 +54,7 @@
 
 4. 測試與建置：
    ```bash
-   npm test            # 執行 33 項單元測試（worker / marketMath / api / bottomSheet / tableScrollLock）
+   npm test            # 執行 40 項單元測試（worker / marketMath / api / bottomSheet / tableScrollLock / uiRegressions）
    npm run build       # 建置標準靜態資源至 dist/ 目錄
    npm run preview     # 預覽 Vite 建置產物
    npm run preview:worker  # 建置並以 Wrangler 在本機模擬 Cloudflare Worker 環境
@@ -114,7 +114,7 @@ stock-sector-heatmap/
 │   ├── hooks/              # 共用觸控與手勢 Hooks（useBottomSheetDismiss、useTableScrollLock）
 │   └── utils/              # 常數、API 分頁與解析、市場運算、手勢與滾動鎖定純函式及單元測試
 ├── assets/                 # 靜態資源圖檔
-├── docs/                   # 專案文件與 ADR（0001–0004）
+├── docs/                   # 專案文件與 ADR（0001–0005）
 ├── tools/                  # 輔助工具腳本
 ├── screenshots/            # 截圖
 ├── CHANGELOG.md            # 更新日誌
@@ -125,10 +125,10 @@ stock-sector-heatmap/
 
 ## 📝 版本紀錄
 
-**最新版本: v1.9.1** (2026-12-15)
-- 🔄 恐貪指數主來源切換至 `feargreedmeter.com` SSR `__NEXT_DATA__`（邊緣抽離精簡 JSON ＋ GitHub CSV 自動備援），新增 `近6月 / 近2年` 區間並支援偏好持久化
-- 📱 修復手機端 `X` 按鈕溢位與誤觸下拉重整（全面改用 `dvh` + `overscroll-behavior: none`），並為個股詳情與板塊面板加入跟手下拉收起手勢
-- 🔒 為熱力矩陣與成交排行加入 2D 表格單軸鎖定與 iOS Safari 邊界防回彈（含 33 項單元測試與 `ADR-0004`）
+**最新版本: v1.9.2** (2026-12-16)
+- 🐛 修復 iOS Safari 走勢圖 Tooltip 數值重繪凍結與 `v1.9.0` 重構遺失的設定面板縮放裁切、切市場錯誤／骨架遮蔽、52 週圓環重置及無障礙外框等回歸問題
+- ⚡ 恐貪指數走勢圖改用單一常駐 `LineSeries` 逐點上色搭配主視圖 `React.memo`，大幅加速 `近2年 / 全部` 區間切換
+- 🧭 `TurnoverTable` 與 `SectorMatrix` 升級分軸 1D 巢狀滾動＋單向 GPU `translate3d` 表頭同步，手機成交排行預設「精簡看價」並將左側股票名稱撐滿（新增 `ADR-0005` 與 40 項單元測試）
 
 👉 [查看完整更新日誌](CHANGELOG.md)
 

@@ -13,17 +13,17 @@ npm run dev             # 啟動開發伺服器 http://localhost:5173（Vite pro
 npm run build           # 正式建置 → dist/（標準切分帶 hash 的靜態資源）
 npm run preview         # 本地預覽正式建置結果
 npm run preview:worker  # 建置並以 Wrangler 在本地模擬 Cloudflare Worker
-npm test                # 執行 33 項單元測試（worker / marketMath / api / bottomSheet / tableScrollLock）
+npm test                # 執行 40 項單元測試（worker / marketMath / api / bottomSheet / tableScrollLock / uiRegressions）
 npm run check           # 執行測試與正式建置
 ```
 
-專案無額外 lint/format 設定；單元測試涵蓋 `worker/index.test.js`、`src/utils/marketMath.test.js`、`src/utils/api.test.js`、`src/utils/bottomSheet.test.js` 與 `src/utils/tableScrollLock.test.js`（使用 Node 內建 `node:test`）。
+專案無額外 lint/format 設定；單元測試涵蓋 `worker/index.test.js`、`src/utils/marketMath.test.js`、`src/utils/api.test.js`、`src/utils/bottomSheet.test.js`、`src/utils/tableScrollLock.test.js` 與 `src/utils/uiRegressions.test.js`（使用 Node 內建 `node:test`）。
 
 ## 架構
 
-**模組化 UI 與純函式分層設計**（決策紀錄見 `docs/adr/0003-modular-ui-architecture.md`、`docs/adr/0004-fear-greed-next-data-primary-source.md`，領域詞彙見 `GLOSSARY.md`）：
-- `src/App.jsx`：頂層狀態編排、3 段式響應式基準字級（`14.4px` 手機 / `16px` 小筆電 / `17.6px` 桌面）、`localStorage` 偏好持久化、競態守衛（`fetchIdRef` / `fetchOtherMarketIdRef`）、52 週可視區域批次預載。
-- `src/hooks/`：`useBottomSheetDismiss.js`（手機端 Bottom Sheet 跟手下拉收起與圖表防衝突方向鎖）、`useTableScrollLock.js`（2D 表格單軸鎖定與 iOS Safari 邊界防回彈）。
+**模組化 UI 與純函式分層設計**（決策紀錄見 `docs/adr/0003-modular-ui-architecture.md`、`docs/adr/0004-fear-greed-next-data-primary-source.md`、`docs/adr/0005-split-axis-table-scrolling.md`，領域詞彙見 `GLOSSARY.md`）：
+- `src/App.jsx`：頂層狀態編排、3 段式響應式基準字級（`14.4px` 手機 / `16px` 小筆電 / `17.6px` 桌面）、`localStorage` 偏好持久化（`mobileCompactTable` 預設 `true`）、競態守衛（`fetchIdRef` / `fetchOtherMarketIdRef`）、52 週可視區域批次預載。
+- `src/hooks/`：`useBottomSheetDismiss.js`（手機端 Bottom Sheet 跟手下拉收起與圖表防衝突方向鎖）、`useTableScrollLock.js`（匯出 `useSplitTableScroll`：分軸 1D 滾動、單向 GPU `translate3d` 表頭同步與 iOS Safari 邊界防回彈）。
 - `src/utils/`：
   - `constants.js`：`MARKETS`（US limit 900 / HK limit 300）、`RANK_API_PAGE_SIZE = 300`、`buildMarketRankPath`、`TIME_RANGES`、`IND_IDX`、`CHART_APIS`、`FG_RANGES`、`FG_LOOKBACK_RANGES`。
   - `api.js`：`fetchMarketStocks`（美股 3 頁並行分頁抓取與跨頁去重）、`parseChartData`、`parseDetailData`、`parseFearGreedPrimaryPayload`、`parseFearGreedCSV`、`fetchFearGreedData` 與快取讀寫工具。
@@ -50,4 +50,4 @@ npm run check           # 執行測試與正式建置
 - 程式碼註解與 UI 文字使用繁體中文；版本更新同步修改 `package.json`、`package-lock.json`、`CHANGELOG.md`、`README.md` 與相關指引文件。
 - 52 週圓環功能：可視區域偵測、批次預載（每批 10 筆、間隔 50ms）、`localStorage` 快取（24 小時 TTL）、失敗重試機制。
 - `agentation` 開發工具僅在 dev 模式載入（見 `src/main.jsx`）。
-- 手機端視口與手勢：`html, body` 啟用 `overscroll-behavior: none` 與 `100dvh`（`viewport-fit=cover`），抽屜與彈窗使用 `dvh` 及頂部安全留白以防 `X` 按鈕遭瀏覽器工具列裁切，並透過 `useBottomSheetDismiss` 與 `useTableScrollLock` 處理下拉關閉方向鎖及 2D 表格單軸邊界鎖定。
+- 手機端視口與手勢：`html, body` 啟用 `overscroll-behavior: none` 與 `100dvh`（`viewport-fit=cover`），抽屜與彈窗使用 `dvh` 及頂部安全留白以防 `X` 按鈕遭瀏覽器工具列裁切，並透過 `useBottomSheetDismiss` 與 `useSplitTableScroll` 處理下拉關閉方向鎖及分軸 1D 表格滾動／單向 GPU `translate3d` 表頭同步（禁止表頭雙向 `scrollLeft` 監聽與 2D `overflow-auto`）。`StockChart` 浮動 Tooltip 禁止使用 `backdrop-blur-*` 且必須保留 `key={tooltipContent.time}` 防止 iOS Safari 價格不重繪；`FearGreedHistoryChart` 必須維持單一常駐 `LineSeries` 搭配逐點 `LineData.color`。

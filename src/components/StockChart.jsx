@@ -174,6 +174,11 @@ export const StockChart = ({ data, baseline, loading = false, height = 220, fill
         };
     }, [height, fillHeight, darkMode, quoteHex.up, quoteHex.down]);
 
+    // 資料或基準線切換時立即清除殘留的觸控 Tooltip
+    useEffect(() => {
+        setTooltipData(null);
+    }, [data, baseline]);
+
     // 更新數據、高低點標記與價位線
     useEffect(() => {
         const series = seriesRef.current;
@@ -305,8 +310,10 @@ export const StockChart = ({ data, baseline, loading = false, height = 220, fill
                             transform: 'translate(-50%, -50%)',
                         }}
                     />
+                    {/* iOS Safari/WebKit 會對 backdrop-filter 合成層快取而跳過等寬純文字節點重繪，改用實色高不透明度背景並保留 key={tooltipContent.time}（v1.6.2 bfb5724）強制重建 DOM */}
                     <div
-                        className="absolute top-2 z-30 pointer-events-none px-3 py-1.5 rounded-xl shadow-xl backdrop-blur-md bg-white/90 dark:bg-gray-800/90 border border-gray-200 dark:border-gray-700 flex flex-col items-center"
+                        key={tooltipContent.time}
+                        className="absolute top-2 z-30 pointer-events-none px-3 py-1.5 rounded-xl shadow-xl bg-white/95 dark:bg-gray-800/95 border border-gray-200 dark:border-gray-700 flex flex-col items-center"
                         style={{ left: `${tooltipContent.clampedLeft}px`, width: '124px' }}
                     >
                         <div className="text-[10px] text-gray-500 dark:text-gray-400 font-mono-num leading-tight">

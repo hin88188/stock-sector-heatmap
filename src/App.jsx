@@ -92,9 +92,10 @@ const App = () => {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(() => (
         localStorage.getItem('sidebarCollapsed') === 'true'
     ));
-    const [mobileCompactTable, setMobileCompactTable] = useState(() => (
-        localStorage.getItem('mobileCompactTable') === 'true'
-    ));
+    const [mobileCompactTable, setMobileCompactTable] = useState(() => {
+        const saved = localStorage.getItem('mobileCompactTable');
+        return saved !== null ? saved === 'true' : true;
+    });
     const [fgRange, setFgRange] = useState(() => {
         const saved = localStorage.getItem('fgRange');
         return FG_LOOKBACK_RANGES.some((r) => r.id === saved) ? saved : DEFAULT_FG_RANGE;
@@ -120,6 +121,7 @@ const App = () => {
     // Race condition guards & refs
     const fetchIdRef = useRef(0);
     const fetchOtherMarketIdRef = useRef(0);
+    const loadedScopeRef = useRef({ market: null, language: null });
     const allStocksDataRef = useRef(allStocksData);
     allStocksDataRef.current = allStocksData;
 
@@ -141,6 +143,7 @@ const App = () => {
     const weekRange52PendingRef = useRef(new Set());
     const weekRange52FailedRef = useRef(new Map());
     const [weekRange52Version, setWeekRange52Version] = useState(0);
+    const [weekRange52ResetSeq, setWeekRange52ResetSeq] = useState(0);
 
     // === 偏好持久化 ===
     useEffect(() => { localStorage.setItem('market', market); }, [market]);
@@ -257,7 +260,7 @@ const App = () => {
             controller.abort();
             clearTimeout(timer);
         };
-    }, [visibleStocksForPrefetch]);
+    }, [visibleStocksForPrefetch, weekRange52ResetSeq]);
 
     // === 資料抓取 ===
     const fetchOtherMarketData = useCallback(async (otherMarket, activeLang) => {
@@ -293,10 +296,15 @@ const App = () => {
 
         if (fetchIdRef.current === thisId) {
             if (cached) {
+                loadedScopeRef.current = { market, language };
                 setRawData(cached);
                 setAllStocksData((prev) => ({ ...prev, [market]: cached }));
                 setLoading(false);
             } else {
+                // 切換至未快取市場/語言時清空舊清單，避免遮住載入骨架與錯誤重試視窗
+                if (loadedScopeRef.current.market !== market || loadedScopeRef.current.language !== language) {
+                    setRawData([]);
+                }
                 setLoading(true);
             }
             if (fgCached) setFearGreedData(fgCached);
@@ -317,6 +325,7 @@ const App = () => {
 
             if (fetchIdRef.current !== thisId) return;
 
+            loadedScopeRef.current = { market, language };
             setRawData(list);
             setAllStocksData((prev) => ({ ...prev, [market]: list }));
             writeCache(cacheKey, list);
@@ -369,7 +378,7 @@ const App = () => {
         setTimeRange(TIME_RANGES[0]);
         setCardsOpen(true);
         setSidebarCollapsed(false);
-        setMobileCompactTable(false);
+        setMobileCompactTable(true);
         setFgRange(DEFAULT_FG_RANGE);
         setSelectedSector(null);
         setSelectedStock(null);
@@ -379,7 +388,9 @@ const App = () => {
             .forEach((k) => localStorage.removeItem(k));
         localStorage.removeItem('weekRange52Cache');
         weekRange52CacheRef.current = new Map();
+        weekRange52FailedRef.current = new Map();
         setWeekRange52Version((v) => v + 1);
+        setWeekRange52ResetSeq((n) => n + 1);
     }, []);
 
     // === 衍生計算 ===
@@ -457,7 +468,7 @@ const App = () => {
                         <button
                             type="button"
                             onClick={() => setSidebarCollapsed((v) => !v)}
-                            className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-white/[0.07] hover:bg-gray-200/80 dark:hover:bg-white/[0.12] text-gray-600 dark:text-gray-300 flex items-center justify-center flex-shrink-0 transition-colors cursor-pointer"
+                            className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-white/[0.07] hover:bg-gray-200/80 dark:hover:bg-white/[0.12] text-gray-600 dark:text-gray-300 flex items-center justify-center flex-shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             aria-label={sidebarCollapsed ? '展開側欄' : '收合側欄'}
                             aria-expanded={!sidebarCollapsed}
                             title={sidebarCollapsed ? '展開側欄' : '收合側欄'}
@@ -690,7 +701,7 @@ const App = () => {
                         <button
                             type="button"
                             onClick={() => setSearchOpen(true)}
-                            className="lg:hidden p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-600 dark:text-gray-300"
+                            className="lg:hidden p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-600 dark:text-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             aria-label="搜尋股票"
                             title="搜尋股票"
                         >
@@ -699,7 +710,7 @@ const App = () => {
                         <button
                             type="button"
                             onClick={() => setCardsOpen((v) => !v)}
-                            className={`p-1.5 rounded-xl transition-colors ${cardsOpen
+                            className={`p-1.5 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${cardsOpen
                                 ? 'bg-blue-500/12 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20'
                                 : 'hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-600 dark:text-gray-300'
                                 }`}
@@ -713,17 +724,17 @@ const App = () => {
                             type="button"
                             onClick={fetchData}
                             disabled={isRefreshing}
-                            className="p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-600 dark:text-gray-300 disabled:opacity-50"
+                            className="p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-600 dark:text-gray-300 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             aria-label="重新整理"
                             title="重新整理"
                         >
-                            <Icons.Refresh className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+                            <Icons.Refresh className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : 'transition-transform duration-300 hover:rotate-180'}`} />
                         </button>
                         <div className="relative">
                             <button
                                 type="button"
                                 onClick={() => setSettingsOpen((o) => !o)}
-                                className="p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-600 dark:text-gray-300"
+                                className="p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-600 dark:text-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                                 aria-label="設定"
                                 aria-expanded={settingsOpen}
                                 title="設定"

@@ -256,14 +256,14 @@ export const StockDetailModal = ({
         const observer = new IntersectionObserver(
             (entries) => {
                 entries.forEach((entry) => {
-                    if (entry.isIntersecting && entry.intersectionRatio >= 0.35) {
+                    if (entry.isIntersecting && entry.intersectionRatio >= 0.15) {
                         if (entry.target.id === 'd-section-chart') setActiveMobileSection('chart');
                         else if (entry.target.id === 'd-section-key') setActiveMobileSection('key');
                         else if (entry.target.id === 'd-section-info') setActiveMobileSection('info');
                     }
                 });
             },
-            { root, threshold: [0.35] }
+            { root, threshold: [0.15, 0.35] }
         );
         if (chartSectionRef.current) observer.observe(chartSectionRef.current);
         if (keySectionRef.current) observer.observe(keySectionRef.current);
@@ -426,7 +426,7 @@ export const StockDetailModal = ({
                             <button
                                 type="button"
                                 onClick={onClose}
-                                className="p-2 rounded-xl bg-gray-100 dark:bg-white/[0.06] hover:bg-gray-200 dark:hover:bg-white/[0.12] text-gray-500 dark:text-gray-300 transition-colors flex-shrink-0"
+                                className="p-2 rounded-xl bg-gray-100 dark:bg-white/[0.06] hover:bg-gray-200 dark:hover:bg-white/[0.12] text-gray-500 dark:text-gray-300 transition-colors flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                                 title="關閉 (Esc)"
                                 aria-label="關閉視窗"
                             >
